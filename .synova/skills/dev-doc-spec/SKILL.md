@@ -43,7 +43,7 @@ whenToUse: 写或改模块 DEV DOC、单任务卡、coding 编码指令时加载
 按用户可验证行为与依赖关系拆分，不为凑团队编制而拆任务；**垂直切片**——一条任务对应一条「真实入口 → 客户可见结果」的可验收路径，不按技术层／文件拆。
 任务卡字段＝`cto-handover` §7 的「CTO 给 coding」八字段。
 任务卡入口＝Gitea「Synova coding 任务卡」表单（`.gitea/ISSUE_TEMPLATE/synova-coding.yaml`，九项必填，含独立期望值来源与防假绿三问）或同字段的 `template/编码指令模板.md`；缺任一项 ⇒ `synova-coding` 开工硬停，coding 在 Issue 评论要求补卡，不写码。
-开工先跑 `python scripts/control-tower/claim_store.py --scaffold <issue>` 再动手；scaffold 已生成全量 writeset，纯文档任务只需补 done 的 verify 命令，不要求手写 writeset。
+开工先确认 Gitea Issue 与四态 Note；不再生成 claim 骨架；任务边界写进 Issue/PR。
 
 ## 7 · §7 验收与反例
 

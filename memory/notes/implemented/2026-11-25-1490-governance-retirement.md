@@ -1,25 +1,30 @@
-# 2026-11-25 · #1490 控制塔第三批：旧治理体系总退役
+# 2026-11-25 · #1490 控制塔第三批（收窄版）：认领/任务系统与旧看板工具
 
-## 现状（施工前，gitea/main @ c89a8224）
+## 范围（CTO 2026-11-25 收窄）
 
-- 旧治理面仍在：`task-state/**`、`.claude/claims/**`、`.claude/task-briefs/**`、`docs/synova/reviews/**`、`docs/synova/acceptance/**`；claim/task-brief/D# 认领、写锁、会话台账、任务板/CTO 健康板/周巡检、文件式 verdict/验收矩阵、回执三信号/写集重叠对账。
-- 旧门禁元体系：`.gitea/workflows/local-gates.yml`、GATE-INVENTORY/GATE-RETIREMENT-INVENTORY、check-merge-conditions、sealed-tests、ct-test-gate/simulate-ci、控制塔日志/信号、gate integrity/FACE-TOTAL/QUARANTINE 等基线。
-- 控制塔仍有 probe-* 与 probe-ladder；旧施工辅助器（synova-commit、synova-submit、pre-dispatch-check、external-auditor、contract-archiver、verdict-baseline）仍服务旧流程。
-- 工程质量权威应只保留 Gitea core-gates；GitHub 只保留产品集成测试；任务编号只认 Gitea Issue；复核结论只写 PR 评论；不再要求 claim/task-brief/review JSON/验收矩阵。
+本批只处理：旧工程看板、认领制，以及**逐项证实**只服务这些机制的入口、测试和状态文件。
+不得批量按目录删除；每个对象先有路径级证据；旧机制之外的候选（gate 元体系、probe、双仓同步、doc-system、checks、hooks、gate-exemptions、受保护文件检查、GATE-STANDARD 等）**不在本批**。
 
-## 决定
+## 已证实的专属对象（可删除）
 
-- 保留：core-gates.yml/core-tests.sh 及其配对反例；Secrets、冲突、类型、构建、受保护文件；真实产品契约/用户可见行为测试；架构边界与部署/备份/恢复；worktree 隔离；`scripts/audit/**`；四态 Note、Issue 任务卡、PR 六字段回执与独立复核。
-- 退役：旧协作/任务管理目录与工具、旧门禁聚合面与台账、全部 probe-* 与 probe-ladder、只服务旧流程的施工辅助器；旧 claims/task-briefs/task-state/reviews/acceptance/旧看板先归档到 `synova-process-archive` 并核对文件集合与 SHA-256，再删主仓。
-- 现行 hooks/pre-commit/pre-push/commit-msg 改为最小检查；不再要求 claim/task-brief/D#/local-gates/GATE-INVENTORY；无 claim 的合法 Issue＋四态 Note 提交可真实通过。
-- 本任务自身不新增 claim、task-brief、review JSON 或验收矩阵。
+- 认领/任务工具：`alloc-task-id.sh`、`claim_store.py`、`verify-claims-table.sh`、`session_registry.py`、`write_lock.py`、`attach.py`、`self-health.py`、`synova-commit`、`synova-submit.sh`、`probe-line-signals.ts`。
+- 旧看板/巡检工具：`daily-cto-board.sh`、`gen-task-board.py`、`gen-cto-health.py`、`weekly-recon.sh`、`weekly-recon-launchd.sh`。
+- 认领入口：`scripts/workflow/task-start.sh`、`scope-check.sh`、`resolve-commit-brief.sh`、`check-dev-doc-write-set.sh`。
+- 对应独属测试（tests/control-tower 下按工具名逐项列出）。
+- 现行 hooks/pre-commit/pre-push/commit-msg 中认领/claim/task-brief 的强制检查；Secrets/冲突/类型/架构/四态 Note 检查保留。
 
-## 依据
+## 暂不删除（有非专属消费者，需另行处理）
 
-- Issue #1490 任务书；创始人/CTO 裁定：只留 Gitea core-gates 工程质量权威、GitHub 产品集成、Issue＋PR 回执＋独立复核、少量高价值本地检查、产品回归、部署/备份/恢复/worktree 隔离。
-- 上一批 #1479 已合并到 `c89a8224`；本批以此为新基线。
-- 历史文档保持原样；现行入口不得继续要求已退役机制。
+- `.claude/claims/**`：`founder-truth.py`（座舱产品链）、`product-lines/redeem-progress.py`、`check-verifiable-done.sh`、`merge_writeset_gate.py`、`verify-parallel.sh`（local-gates/GitHub）仍读取。
+- `.claude/task-briefs/**`：`generate-dashboard.py`（`src/routes/cockpit.ts` 产品座舱）读取；`gen-task-board` 等旧工具已删除后仍需评估。
+- `task-state/**`：`verify-parallel.sh`、`weekly-selfcheck.sh`（备份健康）、`gen-cto-health`、`product-lines/redeem-progress.py`、`.github/ci-criteria.txt` 读取。
+- 旧看板产物本身：`DASHBOARD-CN.md`（`product-lines/aggregate-todos.py`）、`CTO-HEALTH.md`（`weekly-selfcheck.sh` 写入/读取）；`generate-dashboard.py`/`views/**`/`founder-truth.py` 是客户座舱链路，不能动。
+- `docs/synova/reviews/**`、`docs/synova/acceptance/**`、gate 元体系、probe、双仓同步、`scripts/doc-system/**`、`scripts/checks/**`、`scripts/hooks/**`、`gate-exemptions/**`、`check-gate-protection.sh`、`check-notes-lifecycle.sh`、`d331-bypass-gate.sh`、`bypass-ledger.sh`、`mirror-sync-push.sh`、`check-dual-repo-sync.sh`、`report-mirror-pushes.sh`、`.gitea/workflows/dual-repo-sync.yml`、`docs/authority/GATE-STANDARD.md`：本批不动。
 
-## 生效时点
+## 归档
 
-- 合并本 PR 后生效；回退 = 单 PR revert。代码/测试/workflow 由 Git 历史归档；过程资产由 process-archive 承接。
+`synova-process-archive` 分支 `docs/1490-governance-archive`（head `a293640d`）已独立 fresh-clone 验证：1324 文件 / 5,761,388 B / 0 mismatch；MANIFEST sha256 `06f0502e…`。主仓本批删除只发生在此归档核验之后。
+
+## 保留验证
+
+Secrets、冲突、类型、四态 Note、受保护文件、双仓同步、契约测试、用户可见行为测试必须在删改后仍可执行；本任务不新增 claim、task-brief、review JSON 或验收矩阵。

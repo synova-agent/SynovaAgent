@@ -20,9 +20,9 @@ D732 把员工转述当事实写进派单 ＋ 写集路径凭印象写（`src/l4
 
 ### ① 任务号真实（禁臆写）
 ```bash
-for d in D727 D728; do ls task-state/$d.json || echo "MISSING $d"; done   # 或 alloc-task-id.sh 现场分配
+# 任务编号 = Gitea Issue；不再用 D#/task-state/alloc-task-id。
 ```
-新任务走 `bash scripts/control-tower/alloc-task-id.sh "<title>"`；派单里每个编号必须能查到。
+新任务在 Gitea 建 Issue；派单引用 Issue 号并核对存在。
 
 ### ② 前置状态真实（禁转述）
 「已完成／已合并／已在 main」必须 API 核：

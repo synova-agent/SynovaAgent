@@ -18,7 +18,9 @@ HOOK_DIR="$(git rev-parse --git-path hooks)"
 mkdir -p "$HOOK_DIR"
 
 install_hook() { # <name> <target-script>
-  local name="$1" script="$2" target="$HOOK_DIR/$name"
+  local name="$1"
+  local script="$2"
+  local target="$HOOK_DIR/$name"
   cat > "$target" <<EOF
 #!/bin/bash
 exec bash "\$(git rev-parse --show-toplevel)/$script" "\$@"

@@ -35,7 +35,6 @@
     "check:wire": "bash scripts/workflow/wire-check.sh",
     "check:impl": "bash scripts/workflow/checkpoint-impl.sh",
     "anthropic:decide": "bash scripts/anthropic-decide.sh",
-    "workflow:start": "bash scripts/workflow/task-start.sh",
     "workflow:impl": "bash scripts/workflow/checkpoint-impl.sh",
     "workflow:design": "bash scripts/workflow/checkpoint-design.sh",
     "workflow:deploy": "bash scripts/workflow/checkpoint-deploy.sh",

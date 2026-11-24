@@ -241,7 +241,7 @@
   · 判据面 = 受信预检 ｜ 类型 ｜ 构建 ｜ Secrets ｜ 契约测试 ＋ 受影响测试（由 `scripts/ci/core-tests.sh` 执行）
   · 零有效回归／零断言 ⇒ 红；结果不可解析 ⇒ 判不了（`2`）；受信输入在同 PR 内变更 ⇒ 先判 `cannot judge`（**不以本 PR 自证**，处置按裁定 v1.0）
 【提交端 · 本地软提示】`bash scripts/pre-commit-check.sh` —— 组数以脚本 `── 组 N:` 横幅为准；**不是 CI 阻断腿、不进必需 context**
-【旧门 · 仅手动】`.gitea/workflows/local-gates.yml` 只保留 `workflow_dispatch`：**不再随 PR／push 自动触发、不再阻断、不再是必需 context**（旧步骤保留，复现器自检为 report-only，裁 409）
+【旧门】`.gitea/workflows/local-gates.yml` 已删除；core-gates 是唯一工程质量权威。
 【独立审计】仅由创始人／CTO／任务明确要求触发，不是普通任务硬性前置；结论写任务卡／Issue／PR 评论，**不生成审计报告文件**。禁止自审；`scripts/audit/**` 归 K3 专属，**任何人禁碰**；审计标准不得由被审方编写。
 ```
 🔴 **分支保护只挂这一条必需 context**；改 workflow `name:` 或 job `name:` ＝ 改合并门名 ⇒ 与平台设置同步改。
@@ -267,7 +267,7 @@
 
 ---
 
-## 9. 🔴 卡面格式（**legacy brief 规范，已退役；现行 = Gitea Issue ＋ `.claude/claims/<issue>.yaml`**）
+## 9. 🔴 卡面格式（**legacy brief 规范，已退役；现行 = Gitea Issue ＋ 四态 Note**）
 
 ```
 ## Q0: 定位（项目拼图 + 文件审计）
@@ -313,12 +313,8 @@
 · **一条 PR 只做一件事** ｜ 交付类 PR 正文写 `Closes #N`
 · **SHA 取 `merge_commit`（不是 head）** ｜ **一切现状钉 SHA，禁钉分支名**
 · 🔴 **量真值用 `git show <ref>:` / `git ls-tree <ref>`，禁 `ls` / 工作树**
-· 🔴 **四条件自合**：CI 全绿 pending=0 ／ 零写集重叠 ／ 已过独立复核 ／ 串行（注：**"零写集重叠"是流程纪律，不作合并阻断**；写集声明类检查按裁定 v1.0 §3.3 只报告）
-   ⇒ **机器凭证（禁口述"我核过了"）**：`bash scripts/control-tower/check-merge-conditions.sh --pr <N>`
-     末行 `CAN-自合并` / `NO: <条件>`；三态 0/1/2（2＝检查自身失败 ≠ 通过）⇒ **末行贴 PR 正文**
-   ⇒ ② 写集重叠有**共享追加白名单**（两边都追加到同一登记表 ⇒ 不算重叠）；判据由该脚本 ② 给
-· 🔴 **回执三信号**（判据通过率／例外清单／在飞数）—— **机器算，不靠人记**：
-     `npx tsx scripts/control-tower/probe-line-signals.ts --line <线|--all>`（末行 LINE-SIGNALS；无 tsx 用 `node --experimental-strip-types`）
+· 🔴 **合并条件**：CI 全绿 pending=0 ／ 已过独立复核；不复核写集重叠（旧认领制已退役）
+   ⇒ **机器凭证**：Gitea core-gates 状态 + PR 评论；不再跑 check-merge-conditions / probe-line-signals
 ```
 
 ---
