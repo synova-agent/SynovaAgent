@@ -11,6 +11,7 @@ import { join } from 'path';
 import { createLogger } from '@synova/logger';
 import type { MetricRow, SentinelFinding, SentinelCheckResult, SentinelThresholdPair, ThresholdResolution } from './types';
 import { resolveThresholdResolution } from './threshold-resolver';
+import { getThresholdResolver } from './threshold-port-bridge';
 // #1463 B3：路径 → ESM 说明符的唯一真源（与 builtins.ts 共用，禁各自实现）
 import { toImportSpecifier } from './builtins';
 
@@ -288,8 +289,88 @@ export async function registerLoadedSentinels(): Promise<{ registered: number; e
           const hasPrepare = typeof (rawStore as { prepare?: unknown }).prepare === 'function';
           const teamId = (ctx.teamId as string) || 'default';
 
-          // D577: 阈值注入（唯一生产解析点）—— manifest 基线 + memStore 覆写
-          const { thresholds } = await resolveThresholds(manifest.name, teamId);
+          const checkedAt = new Date().toISOString();
+          let thresholds: Record<string, SentinelThresholdPair>;
+          const period = typeof ctx.period === 'string' && ctx.period.length > 0
+            ? ctx.period
+            : undefined;
+          if (period) {
+            const unavailable = (code: 'STORE_UNAVAILABLE' | 'PORT_UNAVAILABLE'): ThresholdResolution => ({
+              orgId: teamId,
+              sentinelId: manifest.name,
+              period,
+              resolved: [],
+              enhanceApplicable: 'unset',
+              degraded: true,
+              errors: [code],
+            });
+            let resolution = unavailable('STORE_UNAVAILABLE');
+            const resolver = getThresholdResolver();
+            if (!resolver) {
+              resolution = unavailable('PORT_UNAVAILABLE');
+              log.error({
+                code: 'PORT_UNAVAILABLE',
+                orgId: teamId,
+                sentinelId: manifest.name,
+                period,
+                degraded: true,
+              }, '阈值 resolver 桥未注册 — fail-closed');
+            } else {
+              try {
+                const result = await resolver.resolve({ orgId: teamId, sentinelId: manifest.name, period });
+                if (result.value) resolution = result.value;
+              } catch (err: unknown) {
+                log.error({
+                  err: err instanceof Error ? err.message : String(err),
+                  orgId: teamId,
+                  sentinelId: manifest.name,
+                  period,
+                  degraded: true,
+                }, '④ 阈值解析异常 — fail-closed');
+              }
+            }
+            (context as { thresholdResolution?: ThresholdResolution }).thresholdResolution = resolution;
+            const unresolved = resolution.degraded === true && (
+              resolution.errors.some(code => code === 'STORE_UNAVAILABLE' || code === 'PORT_UNAVAILABLE')
+              || resolution.resolved.some(item =>
+                item.reason === 'THRESHOLD_CONFLICT' || item.reason === 'THRESHOLD_ROW_INVALID',
+              )
+            );
+            if (unresolved) {
+              const { AuditService } = await import('../services/audit-service');
+              AuditService.log({
+                orgId: teamId,
+                actorId: 'system:threshold-wrapper',
+                actorRole: 'system',
+                action: 'threshold.unresolved',
+                targetType: 'sentinel',
+                targetId: `sentinel-${manifest.name}`,
+              });
+              log.error({
+                orgId: teamId,
+                sentinelId: manifest.name,
+                period,
+                errors: resolution.errors,
+                degraded: true,
+              }, '阈值不可解析 — 跳过哨兵判定（fail-closed）');
+              return {
+                sentinelId: `sentinel-${manifest.name}`,
+                ok: true,
+                findings: [],
+                durationMs: 0,
+                degraded: true,
+                error: 'THRESHOLD_UNRESOLVED',
+                checkedAt,
+              };
+            }
+            thresholds = {};
+            for (const item of resolution.resolved) {
+              thresholds[item.metricKey] = { warning: item.warning, critical: item.critical };
+            }
+          } else {
+            const legacy = await resolveThresholds(manifest.name, teamId);
+            thresholds = legacy.thresholds;
+          }
           (context as { thresholds?: Record<string, SentinelThresholdPair> }).thresholds = thresholds;
 
           // V4.3.0: 从 store 构建 GraphTraversal 实例，作为第 3 参注入 aggregate
@@ -356,7 +437,7 @@ export async function registerLoadedSentinels(): Promise<{ registered: number; e
             ok: true,
             findings,
             durationMs: 0,
-            checkedAt: new Date().toISOString(),
+            checkedAt,
           };
           if (metrics.length > 0) result.metrics = metrics;
           if (degraded) result.degraded = true;

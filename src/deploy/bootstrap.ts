@@ -41,6 +41,7 @@ import type { DecisionInput, DecisionResult } from '../l4/decision-capture';
 import type { EnterpriseScanService } from '../agent/enterprise-scan-service';
 import { resolveMasterSecret } from '../security/master-secret';
 import { listDecisionRows, setDecisionLedgerReader, type DecisionLedgerReaderPort } from '../l4/decision-ledger-readback';
+import { registerThresholdPort } from './threshold-port';
 
 const log = createLogger('deploy/bootstrap');
 
@@ -762,6 +763,7 @@ export class Bootstrap {
     if (decisionLedgerReader !== undefined) {
       setDecisionLedgerReader(decisionLedgerReader);
     }
+    registerThresholdPort(this.ctx.get<Database>('db')!);
     return {
       config: this.ctx.get<SynovaConfig>('config')!,
       db: this.ctx.get<Database>('db')!,

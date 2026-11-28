@@ -1,8 +1,24 @@
 writeset:
   - .claude/claims/1530.yaml
-  - docs/authority/DOCS-REGISTRY.yaml
-  - docs/synova/coordination/编码指令-1530-阈值运行时实现-20261128.md
+  - src/sentinel/threshold-parameter-writer.ts
+  - src/agent/threshold-service.ts
+  - src/deploy/threshold-port.ts
+  - src/routes/thresholds.ts
+  - src/l4/threshold-parameter-store.ts
+  - src/sentinel/sentinel-loader.ts
+  - src/sentinel/runner.ts
+  - src/deploy/bootstrap.ts
+  - src/server.ts
+  - src/sentinel/threshold-port-bridge.ts
+  - tests/routes/thresholds.integration.test.ts
+  - tests/sentinel/threshold-failclosed.test.ts
+  - tests/deploy/content-reload.test.ts
 done:
-  - verify: bash scripts/doc-system/check-doc-truth.sh
-  - verify: bash scripts/doc-system/doc-registry-gate.sh
-note: "#1530 DEV DOC v1.3 补正（T1 实施后）：补 5 个既有 SCHEMA_VERSION 版本断言文件进 T1 写集、记录 T1 已合并 cc620d1b5 与 Store API 偏差；契约与验收口径不变，不触发重新关卡 A。"
+  - verify: npx vitest run tests/routes/thresholds.integration.test.ts tests/sentinel/threshold-failclosed.test.ts
+  - verify: npx vitest run tests/l4/threshold-parameter-store.test.ts tests/sentinel/threshold-resolver.test.ts
+  - verify: npx vitest run tests/sentinel/threshold-injection.test.ts tests/extensions/threshold-single-source.test.ts
+  - verify: npx vitest run tests/contract/time-injection.test.ts tests/contract/clock-injection.test.ts
+  - verify: npx tsc --noEmit
+  - verify: SYNO_CI=1 bash scripts/check-architecture.sh
+  - verify: bash scripts/check-as-any.sh
+note: "#1530 T2：③唯一④写入口、store写/有效集合读、L2端口与真JWT/RBAC六端点、period注入及wrapper fail-closed；base=9fff670da83bbdc59517c0f2c3ca6bdec7e69091；严格停点见Issue评论15463/15469。"
