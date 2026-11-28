@@ -21,7 +21,7 @@ documents:
     path: docs/synova/coordination/编码指令-首片目标结果回验闭环-20261128.md
     status: active
     owner: CTO
-    note: "首片 DEV DOC v1.6（v1.4 经关卡 A 五轮通过；v1.5 登记阈值冲突 U12；v1.6 按创始人 2026-11-28 裁定解除 U12，契约零变更、首片仍阈值零变更）：目标→决定→行动→结果回验→链式召回，单目标单经营面；写集含 decision-capture 扩字段、outcome-verification（④c）、goal-navigation-service/port、queryNodesStrict、workspace-data 4 端点；零迁移/零 UI；时间注入 Clock；base a3d45b00d；派单硬前置 U6+U10+U11；sha256 9DEFF037A834271A5F1840D8811CA9F9A5DA8BCAE2F000564D71AC7BE7BC44FE（74510 B）。"
+    note: "首片 DEV DOC v1.6（v1.4 经关卡 A 五轮通过；v1.5 登记阈值冲突 U12；v1.6 按创始人 2026-11-28 裁定解除 U12，契约零变更、首片仍阈值零变更）：目标→决定→行动→结果回验→链式召回，单目标单经营面；写集含 decision-capture 扩字段、outcome-verification（④c）、goal-navigation-service/port、queryNodesStrict、workspace-data 4 端点；零迁移/零 UI；时间注入 Clock；base a3d45b00d；派单硬前置 U6+U10+U11；依据版本指针同步为宪章 v8.9/规格 v1.7；sha256 AFE83C82613D881D6BECE6363E12C98225DA484BDE08E17C843AA97D6BB2D37E（74526 B）。"
 
   - id: DOC-1520-01
     type: devdoc
@@ -2096,7 +2096,7 @@ documents:
     path: docs/synova/Synova-首个客户主线-总体施工规格与Win-CTO交接-v1.0-2026-11-15.md
     status: active
     owner: CTO
-    note: "首个客户主线总体施工与Win CTO交接入口v1.7（#1528）：在v1.6基础上新增§3.1.1阈值归属与来源分层（含sourceType词表、层编号语义角色对照、运行时顺序与显式失败、输出契约、报警/增强同规则、7条验收）、阶段3完成标准补阈值/正向观测项、§13登记本体规范v2.11镜像待院方同步3条冲突；同步宪章v8.9；日期化状态快照不作当前事实；不替代各票Mandate；sha256 BECFD3EB95FE13DE39D3E77B08CFBB7ACF9791EA724D0BE063BF0F4FFA36EBD8（52438 B）。"
+    note: "首个客户主线总体施工与Win CTO交接入口v1.7（#1528）：在v1.6基础上新增§3.1.1阈值归属与来源分层（含sourceType词表、层编号语义角色对照、运行时顺序与显式失败、输出契约、报警/增强同规则、7条验收）、阶段3完成标准补阈值/正向观测项、§13登记本体规范v2.11镜像待院方同步3条冲突；§1.2.1 与宪章版本指针同步为 v8.9；日期化状态快照不作当前事实；不替代各票Mandate；sha256 74522EC0555E5D6FFFB55F77F22B7065FA3D5E87EBD59D20640D79340A9DB0E2（52517 B）。"
   # ---- #1394：post-commit 审计默认关闭与活性指令清扫 ----
   - id: DOC-1394-01
     type: governance
