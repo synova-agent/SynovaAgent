@@ -12,6 +12,7 @@ writeset:
   - src/sentinel/threshold-port-bridge.ts
   - tests/routes/thresholds.integration.test.ts
   - tests/sentinel/threshold-failclosed.test.ts
+  - tests/deploy/content-reload.test.ts
 done:
   - verify: npx vitest run tests/routes/thresholds.integration.test.ts tests/sentinel/threshold-failclosed.test.ts
   - verify: npx vitest run tests/l4/threshold-parameter-store.test.ts tests/sentinel/threshold-resolver.test.ts
