@@ -523,7 +523,7 @@ documents:
     path: docs/synova/extensions内容面规范-v0.1-镜像.md
     status: active
     owner: synova-governance-converge
-    note: "extensions 内容面规范 v0.1 镜像（源=院方规范；#253 `0bdaec491` 合入但未登记台账 ⇒ D782 D2 登记门禁在后续分支上恒红，K12-01 段二合并时按门禁要求补登）。产品宪章 §5.6/§5.7 与 K12/K4 多张卡面引用此规范。"
+    note: "extensions 内容面规范 v0.1 镜像（源=院方规范；#253 `0bdaec491` 合入但未登记台账 ⇒ D782 D2 登记门禁在后续分支上恒红，K12-01 段二合并时按门禁要求补登）。产品宪章 §5.1/§5.2 与 K12/K4 多张卡面引用此规范。"
 
   - id: DOC-0258
     type: governance
@@ -2068,14 +2068,14 @@ documents:
     path: decisions/implemented/product/2026-11-15-goal-navigation-enterprise-context.md
     status: active
     owner: CTO
-    note: "创始人确认⑤为目标驱动的持续经营导航；②①③④共同构成跨模型企业上下文与验证核心；含链式召回；已落入当前执行版宪章v8.5。"
+    note: "创始人确认⑤为目标驱动的持续经营导航；②①③④共同构成跨模型企业上下文与验证核心；含链式召回；已落入当前执行版宪章v8.7。"
 
   - id: DOC-1336
     type: decision
-    path: docs/synova/产品宪章-v8.6.md
+    path: docs/synova/Synova产品宪章.md
     status: active
     owner: CTO
-    note: "创始人2026-11-28裁定当前执行版：愿景、使命、产品价值、点线面体企业认知总图与人机协同组织；保留⑤持续经营导航、②①③④企业上下文、双向链式召回与因果验证；院方原件同步另行完成。"
+    note: "创始人2026-11-28裁定当前执行版v8.7：面向零上下文读者精简全文，保留愿景使命、点线面体、人机协同组织、设计原则、插件生态、开放边界与①–⑥硬约束；质量纪律更新为真实用户切片、契约接线、证据诚实、失败可见、最少机制和真实复用；院方原件同步另行完成。"
 
   - id: DOC-1337
     type: governance
@@ -2248,4 +2248,10 @@ documents:
     path: Synova-企业认知总图-点线面体-v1.0-2026-11-28.md
     status: draft
     owner: CTO
-    note: "#1336 配套认知总图：点线面体、参数贯穿、人机协同组织与岗位 Synova；正式裁定口径以产品宪章 v8.6 为准。"
+    note: "#1336 配套认知总图：点线面体、参数贯穿、人机协同组织与岗位 Synova；正式裁定口径以产品宪章 v8.7 为准。"
+  - id: DOC-1336-02
+    type: governance
+    path: gate-exemptions/2026-11-28-charter-v87-docs.md
+    status: active
+    owner: CTO
+    note: "PR #1525 独立登记保护豁免：仅覆盖本PR的 DOCS-REGISTRY.yaml 同步与豁免文件自覆盖；复核指针为 #1525，授权任务为 #1336。"
