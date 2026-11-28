@@ -1,3 +1,5 @@
+<!-- 任务: "#1528"；本件为 #1528 文档 PR 交付的现状复核底稿。 -->
+
 # 只读复核 · WorkBuddy《Synova 真实现状核查与落地路径》关键判断
 
 > **复核对象**：`.worktrees/cognitive-map-20261128/.tmp-workbuddy-report-20261128.md`（下称"报告"，未入仓的临时件）

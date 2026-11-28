@@ -14,21 +14,21 @@ documents:
     path: docs/synova/coordination/只读复核-WorkBuddy现状报告-20261128.md
     status: active
     owner: CTO
-    note: "#1528 阈值裁定落地同期复核件：WorkBuddy 现状报告七项关键判断逐条裁定 + 6 处补正（④a 两张表、决策台账 GOAL 锚点不可用、目标面无 UI 等）；base a3d45b00d；静态核查，测试未运行；sha256 FF32A09DD8A4C6174D665996847CFCD13F87BD46C4FADB2DA6A166D26B4633AD（17936 B）。"
+    note: "#1528 阈值裁定落地同期复核件：WorkBuddy 现状报告七项关键判断逐条裁定 + 6 处补正（④a 两张表、决策台账 GOAL 锚点不可用、目标面无 UI 等）；base a3d45b00d；静态核查，测试未运行；sha256 AA22C9B7D6D8E8BB27646E2C5009BCAC41F068974F82151A5BACBE578BCA910C（18021 B）。"
 
   - id: DOC-1528-02
     type: devdoc
     path: docs/synova/coordination/编码指令-首片目标结果回验闭环-20261128.md
     status: active
     owner: CTO
-    note: "首片 DEV DOC v1.6（v1.4 经关卡 A 五轮通过；v1.5 登记阈值冲突 U12；v1.6 按创始人 2026-11-28 裁定解除 U12，契约零变更、首片仍阈值零变更）：目标→决定→行动→结果回验→链式召回，单目标单经营面；写集含 decision-capture 扩字段、outcome-verification（④c）、goal-navigation-service/port、queryNodesStrict、workspace-data 4 端点；零迁移/零 UI；时间注入 Clock；base a3d45b00d；派单硬前置 U6+U10+U11；依据版本指针同步为宪章 v8.9/规格 v1.7；sha256 AFE83C82613D881D6BECE6363E12C98225DA484BDE08E17C843AA97D6BB2D37E（74526 B）。"
+    note: "首片 DEV DOC v1.6（v1.4 经关卡 A 五轮通过；v1.5 登记阈值冲突 U12；v1.6 按创始人 2026-11-28 裁定解除 U12，契约零变更、首片仍阈值零变更）：目标→决定→行动→结果回验→链式召回，单目标单经营面；写集含 decision-capture 扩字段、outcome-verification（④c）、goal-navigation-service/port、queryNodesStrict、workspace-data 4 端点；零迁移/零 UI；时间注入 Clock；base a3d45b00d；派单硬前置 U6+U10+U11；依据版本指针同步为宪章 v8.9/规格 v1.7；sha256 6942E02AE3F383D06020303B9CB2411AAAD577E9A107A6A2FFFF2C4BE48F3F52（74617 B）。"
 
   - id: DOC-1520-01
     type: devdoc
     path: docs/synova/coordination/编码指令-ingest-v0-V3-哨兵阈值评估-20261125.md
     status: active
     owner: CTO
-    note: "#1520 ingest v0 V3 首个销售哨兵（客户目标达成）DEV DOC v2.1＋§11 本体层 v2.11 对齐（冻结）；关卡 A 四轮整改 10→4→2→0，结论可交付 coding（0 阻塞）；base ff5b94f53；sha256 6077D21D7E13E332E186E1EF0DAE86C87E6743244E5A0A4429EEE887C6062A83（39138 B）；创始人 2026-11-26 四条裁定已落；v2.1（#1528）按创始人 2026-11-28 阈值归属裁定：B1/B2 由待裁改已裁、sourceType 四类词表（thresholdSource=customer_target 保留为别名）、每对象 threshold 输出、enhanceApplicable:false 声明、去掉 L2 直读口径。"
+    note: "#1520 ingest v0 V3 首个销售哨兵（客户目标达成）DEV DOC v2.1＋§11 本体层 v2.11 对齐（冻结）；关卡 A 四轮整改 10→4→2→0，结论可交付 coding（0 阻塞）；base ff5b94f53；sha256 E02CD20B7725AB81FE5A33C690C6E3C6B720CD5BB301DFCA1CD26FF44254524B（39215 B）；创始人 2026-11-26 四条裁定已落；v2.1（#1528）按创始人 2026-11-28 阈值归属裁定：B1/B2 由待裁改已裁、sourceType 四类词表（thresholdSource=customer_target 保留为别名）、每对象 threshold 输出、enhanceApplicable:false 声明、去掉 L2 直读口径。"
 
   - id: DOC-1456-01
     type: devdoc
@@ -2096,7 +2096,7 @@ documents:
     path: docs/synova/Synova-首个客户主线-总体施工规格与Win-CTO交接-v1.0-2026-11-15.md
     status: active
     owner: CTO
-    note: "首个客户主线总体施工与Win CTO交接入口v1.7（#1528）：在v1.6基础上新增§3.1.1阈值归属与来源分层（含sourceType词表、层编号语义角色对照、运行时顺序与显式失败、输出契约、报警/增强同规则、7条验收）、阶段3完成标准补阈值/正向观测项；§13为「院方镜像覆盖说明」（2026-11-28 依创始人裁定产品仓覆盖本体规范v2.11 §11.3/§11.6、不留两说、单commit可revert）；§1.2.1 指针同步v8.9；不替代各票Mandate；sha256 76D71097E4A0D6B18CCEB5F706E55BED47471668C7C032E4AAFA6D416DE66C61（52846 B）。"
+    note: "首个客户主线总体施工与Win CTO交接入口v1.7（#1528）：在v1.6基础上新增§3.1.1阈值归属与来源分层（含sourceType词表、层编号语义角色对照、运行时顺序与显式失败、输出契约、报警/增强同规则、7条验收）、阶段3完成标准补阈值/正向观测项；§13为「院方镜像覆盖说明」（2026-11-28 依创始人裁定产品仓覆盖本体规范v2.11 §11.3/§11.6、不留两说、单commit可revert）；§1.2.1 指针同步v8.9；不替代各票Mandate；sha256 C36340DB4097DFCA0020222C8189459C916572193BFE1DF0B41EB01F1353B246（52917 B）。"
   # ---- #1394：post-commit 审计默认关闭与活性指令清扫 ----
   - id: DOC-1394-01
     type: governance

@@ -2,6 +2,7 @@
      权威源（唯一）：handbook 仓 `MVP阶段权威文件-v1草案-2026-10-17.md`（内容版本 **v1.2**，CTO 维护，变更只走 CTO）
      同步方式：改本件 = 先改 handbook 源 → 再同步本镜像（commit 注明「同步自 handbook vX.Y」）
      冲突时：**以 handbook 源为准**；本镜像不得单独修改
+     🔴 **例外（#1528，创始人 2026-11-28 裁定）**：本件 §3.1 ①「阈值三层 / L2 客户覆写 / 顺序 L2>L1.5>L1」旧口径已按裁定被宪章 v8.9 §4.3.2 与施工规格 v1.7 §3.1.1 取代（客户生效值归④、客户文件只作提案经③写④、顺序＝有效客户值→专业/行业默认→基线默认）；handbook 源待同步，**同步前以最新宪章/规格为准**；本次覆盖为单 commit，可整体 revert
      as_of：同步自 **v1.2（2026-10-20）**｜`gitea/local-main = ca554428d`
      上游依据（效力序）：产品宪章 v8.3（`docs/synova/产品宪章-v8.3-镜像.md`）＞ 本体层规范 v2.11（`docs/specs/ontology/本体层规范-v2.11.md`） -->
 
@@ -53,12 +54,16 @@
 | **M9 验收件** | **MVP-1 的最终验收** | ① **六段一次贯通**（L2）② **§4.4 判据**（写 ④ 的调用链来自 ③）③ **⑥ 冻结对照**（关掉进化照跑）④ 每段**摘一处 ⇒ 必红** | `tests/acceptance/**`、`scripts/integration/**` | M2、M3、M4、M5 |
 | **M10 工具循环**（裁 219） | agent 工具循环可验收（**离线可跑，不跑真模型**） | ① 请求体含 `tools` 且 ≥1 内置工具 ② 模型能调用并拿到**真实结果** ③ `tool_call_id` 配对正确（**测试内部断言**，不靠真 API 400）④ 多轮不断（≥2 轮）⑤ 空工具时**不写** `tools` 字段；**反例**：每条各自变异必红 | `tests/acceptance/m10-*`、`src/agent/tool-loop-executor.ts`（仅 `MAX_TOOL_ROUNDS`）、`vitest.config.ts`（仅 CI 排除收窄·裁 223） | M1、M2 |
 
-### 3.1 🔴 v1.2 增补：② 层执行口径（引自本体层规范 v2.11，裁 227/229）
+### 3.1 🔴 v1.2 增补：② 层执行口径（引自本体层规范 v2.11，裁 227/229；① 已于 2026-11-28 覆盖）
 
 ```
- ① **阈值三层**：`manifest.thresholds`（L1 默认）→ `extensions/industries/<x>/thresholds.json`（L1.5）→
-    `customer-config/ontology-instances/<orgId>/thresholds.json`（L2 客户覆写，提案制）；顺序 L2>L1.5>L1，
-    只许走 `resolveThresholds` 单点；**阈值不进 ④d**（④d 只放标定输出）
+ ① **阈值归属（2026-11-28 覆盖；原"三层／L2 覆写／顺序 L2>L1.5>L1"表述废止）**：
+    定义/比较方向/适用指标/报警·增强语义/默认先验归 ③ 内容（manifest＝基线默认；行业/专业内容包＝行业/专业默认）；
+    客户当期生效值归 ④（四类 sourceType：customer_target/customer_measured/calibrated/manual_approved；
+    实测本身不是阈值，被采用为判断界线才成为阈值）；客户配置文件只作覆写提案、批准后经 ③ 写入 ④；
+    运行时顺序＝有效客户值 → 专业/行业默认 → 基线默认；过期/冲突/缺字段/来源不明显式报告、禁静默回退；
+    禁运行期直接回写 `extensions/**/thresholds.json`；`resolveThresholds` 仍为单点，输出须含
+    value/unit/sourceType/sourceId/期间/版本/状态/实际选中来源
  ② **L2 双路径**：内容/判据 ⇒ `customer-config/ontology-instances/<orgId>/`；数据资产 ⇒ `data/tenants/<orgId>/`
  ③ **④b 不建表**：决策台账＝图边（`decision-capture.ts` 写 `createEdge`）＋ `kind` 字段（默认 `business_decision`）
  ④ **`consumed_by_sentinels` 迁移顺序**：先做 compute I/O 登记（tool 签名）→ 机器生成 edge→compute 映射 → diff=0 → 再删字段
