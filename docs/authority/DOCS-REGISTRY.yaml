@@ -2249,3 +2249,9 @@ documents:
     status: draft
     owner: CTO
     note: "#1336 配套认知总图：点线面体、参数贯穿、人机协同组织与岗位 Synova；正式裁定口径以产品宪章 v8.7 为准。"
+  - id: DOC-1336-02
+    type: governance
+    path: gate-exemptions/2026-11-28-charter-v87-docs.md
+    status: active
+    owner: CTO
+    note: "PR #1525 独立登记保护豁免：仅覆盖本PR的 DOCS-REGISTRY.yaml 同步与豁免文件自覆盖；复核指针为 #1525，授权任务为 #1336。"
