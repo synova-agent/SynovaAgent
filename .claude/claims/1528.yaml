@@ -6,6 +6,7 @@ writeset:
   - docs/synova/coordination/编码指令-ingest-v0-V3-哨兵阈值评估-20261125.md
   - docs/synova/coordination/编码指令-首片目标结果回验闭环-20261128.md
   - docs/synova/coordination/只读复核-WorkBuddy现状报告-20261128.md
+  - docs/specs/ontology/本体层规范-v2.11.md
   - docs/authority/DOCS-REGISTRY.yaml
   - memory/notes/proposed/2026-11-28-1528-threshold-ownership.md
 done:
