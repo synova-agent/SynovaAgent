@@ -2072,10 +2072,10 @@ documents:
 
   - id: DOC-1336
     type: decision
-    path: docs/synova/产品宪章-v8.5-修订稿.md
+    path: docs/synova/产品宪章-v8.6.md
     status: active
     owner: CTO
-    note: "创始人裁定当前执行版：⑤持续经营导航、②①③④企业上下文、双向链式召回、因果验证与A/B原则；院方原件同步另行完成。"
+    note: "创始人2026-11-28裁定当前执行版：愿景、使命、产品价值、点线面体企业认知总图与人机协同组织；保留⑤持续经营导航、②①③④企业上下文、双向链式召回与因果验证；院方原件同步另行完成。"
 
   - id: DOC-1337
     type: governance
@@ -2243,3 +2243,9 @@ documents:
     status: draft
     owner: CTO
     note: "#1481 T5b 任务卡，所属 B2（收尾）：minHeight=500 时左栏内容 503 > 面板 409.6、overflow:hidden 且不滚，本次分析入口被裁 17.2 DIP 且中心点命中状态栏。要求矮窗下左栏可滚动、入口完整可见且可点击、展开态零变化；只改 LeftPanel.tsx，若必须动 global.css 则停（CTO 裁定欠账，B2 已合时未含此条）。"
+  - id: DOC-1336-01
+    type: decision
+    path: Synova-企业认知总图-点线面体-v1.0-2026-11-28.md
+    status: draft
+    owner: CTO
+    note: "#1336 配套认知总图：点线面体、参数贯穿、人机协同组织与岗位 Synova；正式裁定口径以产品宪章 v8.6 为准。"

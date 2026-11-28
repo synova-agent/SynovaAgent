@@ -1,0 +1,18 @@
+# .claude/claims/1336.yaml — 产品宪章 v8.6：企业认知与人机协同组织
+writeset:
+  - .claude/claims/1336.yaml
+  - AGENTS.md
+  - Synova-企业认知总图-点线面体-v1.0-2026-11-28.md
+  - decisions/implemented/product/2026-11-15-goal-navigation-enterprise-context.md
+  - docs/authority/DOCS-REGISTRY.yaml
+  - docs/synova/Synova-首个客户主线-总体施工规格与Win-CTO交接-v1.0-2026-11-15.md
+  - docs/synova/ui-redo/UI重做-DEV-DOC-20261124.md
+  - docs/synova/ui-redo/客户语言词典-v1.0.md
+  - docs/synova/产品宪章-v8.5-修订稿.md
+  - docs/synova/产品宪章-v8.6.md
+  - memory/notes/proposed/2026-11-28-charter-v86-cognitive-organization.md
+done:
+  - verify: bash scripts/doc-system/check-doc-truth.sh
+  - verify: bash scripts/doc-system/doc-registry-gate.sh
+  - verify: git diff --cached --check
+note: "创始人 2026-11-28 裁定：纳入愿景、使命、产品价值、点线面体与人机协同组织；清理旧优先级、外发、授权执行和前端口径冲突。只改文档与认领/决策配套，不改产品代码、门禁或运行时。"
