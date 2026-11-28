@@ -1,0 +1,8 @@
+writeset:
+  - .claude/claims/1530.yaml
+  - docs/authority/DOCS-REGISTRY.yaml
+  - docs/synova/coordination/编码指令-1530-阈值运行时实现-20261128.md
+done:
+  - verify: bash scripts/doc-system/check-doc-truth.sh
+  - verify: bash scripts/doc-system/doc-registry-gate.sh
+note: "#1530 阈值运行时实现 DEV DOC v1.2（关卡 A 三轮，可交付 coding）：④ 客户生效值 + 基线默认 + 停回写 + ③ writer/L2 端口/路由契约；仅文档，不写代码、不改运行时、不新增门禁。"
