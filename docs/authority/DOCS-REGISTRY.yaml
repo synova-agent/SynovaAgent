@@ -14,7 +14,7 @@ documents:
     path: docs/synova/coordination/编码指令-1530-阈值运行时实现-20261128.md
     status: active
     owner: CTO
-    note: "#1530 阈值运行时实现 DEV DOC v1.2（关卡 A 三轮：v1.0 退回 12 条 → v1.1 4 条未闭环+N1–N4 → v1.2 可交付 coding）：④ 客户生效值表（migration 008）+ ③ writer + L2 端口 + 6 端点 + 基线默认 + 停运行期回写；行业/专业默认层登记 U1（键空间不相交）；与 #1520 词表 U7（本件为唯一真源，v2.2 对齐）；base 47f5b2cb2；sha256 C5E3A1398D43EC8581F10845A5E48E3B812B67F15F47660836906E3412281A23（36827 B）。"
+    note: "#1530 阈值运行时实现 DEV DOC v1.3（v1.2 关卡 A 三轮可交付 coding；v1.3 为 T1 实施后写集补正，不改变契约/验收）：④ 客户生效值表（migration 008）+ ③ writer + L2 端口 + 6 端点 + 基线默认 + 停运行期回写；T1 补正写集含 5 个既有版本断言文件（SCHEMA_VERSION 7→8 机械同步）；行业/专业默认层 U1；与 #1520 词表 U7；T1 已合并 cc620d1b5；sha256 35BF37E696D520DD7FAC708E57D335E26900153D19BCBF0F2C287ED1E6896FF3（38168 B）。"
 
   - id: DOC-1528-01
     type: devdoc
