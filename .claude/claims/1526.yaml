@@ -1,0 +1,13 @@
+# .claude/claims/1526.yaml — 产品宪章 v8.8：经营经验链与 CompanyOS 边界
+writeset:
+  - .claude/claims/1526.yaml
+  - AGENTS.md
+  - docs/authority/DOCS-REGISTRY.yaml
+  - docs/synova/Synova产品宪章.md
+  - docs/synova/Synova-首个客户主线-总体施工规格与Win-CTO交接-v1.0-2026-11-15.md
+  - memory/notes/proposed/2026-11-28-charter-v88-experience-companyos.md
+done:
+  - verify: bash scripts/doc-system/check-doc-truth.sh
+  - verify: bash scripts/doc-system/doc-registry-gate.sh
+  - verify: git diff --cached --check
+note: "创始人 2026-11-28 同意 v8.8：补全正负向经营实践的经验形成、链式召回与①—⑥协作；采纳 PR #1525 评论 15393 的 CompanyOS 独立定位和事实权威边界。只改文档及认领/决策配套，不改产品代码、门禁或运行时。"
