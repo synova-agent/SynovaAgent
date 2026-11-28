@@ -1255,56 +1255,83 @@ export class SentinelRunner {
       },
 
       async getThreshold(orgId: string, sentinelId: string): Promise<{ warning: number; critical: number } | null> {
-        // D577 DS7: 委托 resolveThresholds（manifest 基线 + memStore 覆写合并，单一解析点）。
-        // 行为等价: memStore 命中 → 覆写主指标对；未命中 → manifest 首个 key；两者皆缺 → { 0.5, 1.0 }。
-        // 兼容双键: threshold_${name} 与 threshold_sentinel-${name}（org-adapter 传 config.id 的存量写入）。
+        const bareId = sentinelId.replace(/^sentinel-/, '');
         try {
+          const { systemClock } = await import('../services/clock');
+          const { getThresholdPort } = await import('../agent/threshold-service');
+          const port = getThresholdPort();
+          if (port) {
+            const result = await port.resolve({
+              orgId,
+              sentinelId: bareId,
+              period: systemClock.nowIso().slice(0, 7),
+            });
+            if (!result.ok || result.value.degraded) {
+              log.warn({
+                orgId,
+                sentinelId,
+                code: result.ok ? 'THRESHOLD_UNRESOLVED' : result.code,
+                degraded: true,
+              }, 'getThreshold 阈值解析降级 — 使用默认值');
+              return { warning: 0.5, critical: 1.0 };
+            }
+            const primary = result.value.resolved[0];
+            if (primary) return { warning: primary.warning, critical: primary.critical };
+            return { warning: 0.5, critical: 1.0 };
+          }
+
           const { resolveThresholds } = await import('./sentinel-loader');
-          const bareId = sentinelId.replace(/^sentinel-/, '');
           const { thresholds, overrideMetric } = await resolveThresholds(bareId, orgId);
           const primary = overrideMetric ?? Object.keys(thresholds)[0];
-          if (primary && thresholds[primary]) {
-            return { ...thresholds[primary] };
-          }
+          if (primary && thresholds[primary]) return { ...thresholds[primary] };
         } catch (err: unknown) {
           log.warn({
             err: err instanceof Error ? err.message : String(err),
+            orgId,
             sentinelId,
+            degraded: true,
           }, 'getThreshold 阈值解析失败 — 使用默认值');
         }
-
-        // 3. 通用默认值
         return { warning: 0.5, critical: 1.0 };
       },
 
       async updateThreshold(orgId: string, sentinelId: string, threshold: { warning?: number; critical?: number }): Promise<void> {
         try {
           const existing = await this.getThreshold(orgId, sentinelId);
-          const { getAgentMemoryStore } = await import('../l4/agent-memory-store');
-          const { getDatabase } = await import('../init/engine-context');
-          const db = getDatabase();
-          const memStore = getAgentMemoryStore(db);
-          memStore.remember({
+          const bareId = sentinelId.replace(/^sentinel-/, '');
+          const { loadSentinels } = await import('./sentinel-loader');
+          const found = loadSentinels().sentinels.find(item => item.manifest.name === bareId);
+          const metricKey = Object.keys(found?.manifest.thresholds ?? {})[0];
+          if (!found || !metricKey) throw new Error(`哨兵阈值定义不存在: ${bareId}`);
+          const { systemClock } = await import('../services/clock');
+          const nowIso = systemClock.nowIso();
+          const { getThresholdPort } = await import('../agent/threshold-service');
+          const port = getThresholdPort();
+          if (!port) throw new Error('THRESHOLD_PORT_NOT_WIRED');
+          const result = await port.createProposal({
             orgId,
-            key: `threshold_${sentinelId}`,
-            value: JSON.stringify({
-              sentinelId,
-              newThreshold: {
-                warning: threshold.warning ?? existing?.warning ?? 0.5,
-                critical: threshold.critical ?? existing?.critical ?? 1.0,
-              },
-              adjustedAt: new Date().toISOString(),
-            }),
-            type: 'enterprise_fact',
-            confidence: 0.8,
-            source: 'l3_write_api',
-            tags: ['threshold_adjustment', sentinelId],
-            expiresAt: null,
+            sentinelId: bareId,
+            metricKey,
+            period: nowIso.slice(0, 7),
+            warning: threshold.warning ?? existing?.warning ?? 0.5,
+            critical: threshold.critical ?? existing?.critical ?? 1.0,
+            sourceType: 'manual_approved',
+            sourceId: `runner:${bareId}:${nowIso}`,
+            defVersion: found.manifest.version,
+            reason: 'L3WriteAPI threshold adjustment',
+            actor: { id: 'system:runner', role: 'system' },
+            idempotencyKey: `runner:${orgId}:${bareId}:${metricKey}:${nowIso}`,
           });
-          log.info({ orgId, sentinelId, threshold }, '[L3WriteAPI] 阈值已更新');
+          if (!result.ok) throw new Error(`${result.code}: ${result.message}`);
+          log.info({
+            orgId,
+            sentinelId,
+            proposalId: result.value.proposalId,
+            idempotent: result.value.idempotent,
+          }, '[L3WriteAPI] 阈值提案已创建');
         } catch (err: unknown) {
           const msg = err instanceof Error ? err.message : String(err);
-          log.warn({ err: msg, orgId, sentinelId }, '[L3WriteAPI] updateThreshold 失败 — degraded');
+          log.warn({ err: msg, orgId, sentinelId, degraded: true }, '[L3WriteAPI] updateThreshold 失败 — degraded');
         }
       },
 
