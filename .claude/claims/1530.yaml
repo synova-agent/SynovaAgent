@@ -8,6 +8,11 @@ writeset:
   - src/sentinel/sentinel-loader.ts
   - tests/l4/threshold-parameter-store.test.ts
   - tests/sentinel/threshold-resolver.test.ts
+  - tests/enterprise-scan/migration.test.ts
+  - tests/store/metric-observations-migration.test.ts
+  - tests/store/metric-readings-schema.test.ts
+  - tests/store/schema-migration.test.ts
+  - tests/store/migrations/003-orgs.test.ts
 done:
   - verify: "npx vitest run tests/l4/threshold-parameter-store.test.ts tests/sentinel/threshold-resolver.test.ts tests/sentinel/threshold-injection.test.ts tests/extensions/threshold-single-source.test.ts tests/contract/time-injection.test.ts tests/contract/clock-injection.test.ts"
   - verify: "npx tsc --noEmit"
