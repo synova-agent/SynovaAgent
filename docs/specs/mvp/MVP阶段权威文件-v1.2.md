@@ -10,7 +10,7 @@
 
 > 🔴 **v1.2 加注（2026-10-20）**：宪章升 **v8.3**（定稿获签）＋ **本体层规范 v2.11** 定稿（裁 227/229）＋ **M10** 入册（裁 219）。
 > 本件 v1.2 只做四处对齐，**不改产品定位与 M1–M9 判据口径**：
-> ① 上游/依据序更新；② **新增 M10**（agent 工具循环，五判据、离线可跑）；③ M3 的 ④ 参数层接口**改为直接引用本体层规范**（④b 决策台账为图边＋`kind`；④c 结果验证；④d 标定参数当前为 `not_implemented` stub）；④ 增补 ② 层执行口径（阈值三层／L2 双路径／`consumed_by_sentinels` 迁移顺序／compute I/O）。
+> ① 上游/依据序更新；② **新增 M10**（agent 工具循环，五判据、离线可跑）；③ M3 的 ④ 参数层接口**改为直接引用本体层规范**（④b 决策台账为图边＋`kind`；④c 结果验证；④d 标定参数当前为 `not_implemented` stub）；④ 增补 ② 层执行口径（阈值三层／L2 双路径／`consumed_by_sentinels` 迁移顺序／compute I/O）——**其中"阈值三层"已于 2026-11-28 按创始人裁定覆盖，见 §3.1 ①**。
 
 > **性质**：**阶段权威件**（供各 session 直接执行；**一份唯一真源**）
 > **版本**：**v1.2** ｜ **变更只走 CTO** ｜ as_of **`gitea/local-main = ca554428d`**（2026-10-20）
@@ -63,7 +63,7 @@
     实测本身不是阈值，被采用为判断界线才成为阈值）；客户配置文件只作覆写提案、批准后经 ③ 写入 ④；
     运行时顺序＝有效客户值 → 专业/行业默认 → 基线默认；过期/冲突/缺字段/来源不明显式报告、禁静默回退；
     禁运行期直接回写 `extensions/**/thresholds.json`；`resolveThresholds` 仍为单点，输出须含
-    value/unit/sourceType/sourceId/期间/版本/状态/实际选中来源
+    value/unit/sourceType/sourceId/期间/版本/状态/实际选中来源；未采用客户值时须说明原因
  ② **L2 双路径**：内容/判据 ⇒ `customer-config/ontology-instances/<orgId>/`；数据资产 ⇒ `data/tenants/<orgId>/`
  ③ **④b 不建表**：决策台账＝图边（`decision-capture.ts` 写 `createEdge`）＋ `kind` 字段（默认 `business_decision`）
  ④ **`consumed_by_sentinels` 迁移顺序**：先做 compute I/O 登记（tool 签名）→ 机器生成 edge→compute 映射 → diff=0 → 再删字段
