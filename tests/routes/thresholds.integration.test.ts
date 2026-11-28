@@ -10,6 +10,7 @@ import { rbacMiddleware } from '../../src/middleware/rbac';
 import thresholdRoutes from '../../src/routes/thresholds';
 import { createThresholdPort } from '../../src/deploy/threshold-port';
 import { setThresholdPort } from '../../src/agent/threshold-service';
+import { setThresholdResolver } from '../../src/sentinel/threshold-port-bridge';
 import { reconcileSchema } from '../../src/store/schema-migration';
 import { insertRecord } from '../../src/l4/threshold-parameter-store';
 import { resolveThresholds } from '../../src/sentinel/sentinel-loader';
@@ -93,6 +94,7 @@ describe('#1530 T2 真 SQLite + 真 JWT/RBAC + 真路由', () => {
 
   afterEach(async () => {
     setThresholdPort(null);
+    setThresholdResolver(null);
     server.closeAllConnections();
     await new Promise<void>(resolve => server.close(() => resolve()));
     db.close();
@@ -186,7 +188,22 @@ describe('#1530 T2 真 SQLite + 真 JWT/RBAC + 真路由', () => {
     expect(db.prepare('SELECT COUNT(*) AS count FROM threshold_values').get()).toEqual({ count: 3 });
   });
 
-  it('A7：L2 客户文件逐 key 只生成 proposal，未批准前解析不变', async () => {
+  it('不同幂等键的竞争批准均返回 200 和同一 effective，且只有一行生效记录', async () => {
+    const id = numberField((await createProposal('race-p1')).body, 'proposalId');
+    const [first, second] = await Promise.all([
+      approve(id, 'race-e1'),
+      approve(id, 'race-e2'),
+    ]);
+
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    const effectiveId = numberField(first.body, 'effectiveId');
+    expect(second.body).toMatchObject({ effectiveId, idempotent: true });
+    expect(db.prepare("SELECT COUNT(*) AS count FROM threshold_values WHERE record_kind = 'effective' AND proposal_id = ?").get(id))
+      .toEqual({ count: 1 });
+  });
+
+  it('A7：L2 客户文件逐 key 只生成 proposal，非法 key 跳过且不生成永不生效的提案', async () => {
     mkdirSync(join(customerRoot, ORG), { recursive: true });
     writeFileSync(join(customerRoot, ORG, 'thresholds.json'), JSON.stringify({
       sentinelId: SENTINEL,
@@ -200,10 +217,18 @@ describe('#1530 T2 真 SQLite + 真 JWT/RBAC + 真路由', () => {
     const imported = await request('POST', '/api/sentinel/thresholds/import-customer-file', {
       token: token(), body: {}, idempotencyKey: 'a7-import',
     });
-    expect(imported).toMatchObject({ status: 200, body: { ok: true, created: 2, skipped: 0, errors: [] } });
+    expect(imported).toMatchObject({
+      status: 200,
+      body: {
+        ok: true,
+        created: 1,
+        skipped: 1,
+        errors: ['THRESHOLD_METRIC_NOT_FOUND:overdue_receivables_ratio'],
+      },
+    });
     const list = await request('GET', '/api/sentinel/thresholds/proposals', { token: token('ga') });
     expect(list.status).toBe(200);
-    expect(list.body.proposals).toHaveLength(2);
+    expect(list.body.proposals).toHaveLength(1);
     expect(resolutionOf((await resolved()).body).resolved.every(item => item.state === 'missing')).toBe(true);
   });
 
@@ -211,12 +236,56 @@ describe('#1530 T2 真 SQLite + 真 JWT/RBAC + 真路由', () => {
     const runner = new SentinelRunner({} as CronScheduler, db);
     const api = runner.getL0API();
     await api.updateThreshold(ORG, SENTINEL, { warning: 9, critical: 3 });
-    const row = db.prepare("SELECT id, period, record_kind FROM threshold_values WHERE actor_id = 'system:runner'").get() as { id: number; period: string; record_kind: string };
+    const row = db.prepare("SELECT id, period, record_kind, reason FROM threshold_values WHERE actor_id = 'system:runner'").get() as { id: number; period: string; record_kind: string; reason: string };
     expect(row.record_kind).toBe('proposal');
+    expect(row.reason).toContain('periodSource=clock');
+    expect(row.reason).toMatch(/adjustedAt=\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z/);
     expect(resolutionOf((await resolved(row.period)).body).resolved[0].state).toBe('missing');
     expect(numberField((await approve(row.id, 'a9-e1')).body, 'effectiveId')).toBeGreaterThan(0);
     expect(resolutionOf((await resolved(row.period)).body).resolved[0]).toMatchObject({ warning: 9, critical: 3, state: 'effective' });
     expect(await api.getThreshold(ORG, SENTINEL)).toEqual({ warning: 9, critical: 3 });
+  });
+
+  it('runner 显式 period 优先于时钟，提案 reason 标注 explicit', async () => {
+    const runner = new SentinelRunner({} as CronScheduler, db);
+    const api = runner.getL0API();
+    await api.updateThreshold(ORG, SENTINEL, { warning: 10, critical: 4 }, '2026-12');
+    const row = db.prepare("SELECT id, period, reason FROM threshold_values WHERE actor_id = 'system:runner'").get() as { id: number; period: string; reason: string };
+
+    expect(row.period).toBe('2026-12');
+    expect(row.reason).toContain('periodSource=explicit');
+    await approve(row.id, 'explicit-period-e1');
+    expect(await api.getThreshold(ORG, SENTINEL, '2026-12')).toEqual({ warning: 10, critical: 4 });
+  });
+
+  it('不存在的 sentinel/metric 返回 404 定义错误且零写入', async () => {
+    const missingSentinel = await createProposal('missing-sentinel', { sentinelId: 'not-a-sentinel' });
+    const missingMetric = await createProposal('missing-metric', { metricKey: 'not_a_metric' });
+
+    expect(missingSentinel).toMatchObject({ status: 404, body: { code: 'THRESHOLD_DEFINITION_NOT_FOUND' } });
+    expect(missingMetric).toMatchObject({ status: 404, body: { code: 'THRESHOLD_METRIC_NOT_FOUND' } });
+    expect(db.prepare('SELECT COUNT(*) AS count FROM threshold_values').get()).toEqual({ count: 0 });
+  });
+
+  it('port 校验结果原样透传，未预期异常才返回 503 THRESHOLD_INTERNAL_ERROR', async () => {
+    const port = createThresholdPort(db);
+    setThresholdPort({
+      ...port,
+      createProposal: async () => ({ ok: false, status: 400, code: 'THRESHOLD_VALUE_INVALID', message: 'invalid fixture' }),
+    });
+    expect(await createProposal('route-validation')).toMatchObject({
+      status: 400,
+      body: { code: 'THRESHOLD_VALUE_INVALID', error: 'invalid fixture' },
+    });
+
+    setThresholdPort({
+      ...port,
+      createProposal: async () => { throw new Error('unexpected fixture'); },
+    });
+    expect(await createProposal('route-unexpected')).toMatchObject({
+      status: 503,
+      body: { code: 'THRESHOLD_INTERNAL_ERROR', error: 'unexpected fixture', degraded: true },
+    });
   });
 
   it('B4/D3b：④读取失败返回 503 STORE_UNAVAILABLE，绝不回退默认', async () => {
@@ -368,6 +437,7 @@ describe('#1530 T2 createServer 生产组合根冒烟', () => {
       }
       closeEngineContext();
       setThresholdPort(null);
+      setThresholdResolver(null);
       for (const key of keys) {
         const value = saved.get(key);
         if (value === undefined) delete process.env[key];

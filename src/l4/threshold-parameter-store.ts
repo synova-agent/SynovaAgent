@@ -45,11 +45,12 @@ export class ThresholdParameterStoreError extends Error {
   readonly phase: 'validate' | 'read' | 'write';
   readonly retryable: boolean;
   readonly field: 'orgId' | 'sentinelId' | undefined;
+  readonly causeCode: string | undefined;
 
   constructor(
     code: ThresholdParameterStoreErrorCode,
     message: string,
-    options: { phase: 'validate' | 'read' | 'write'; retryable: boolean; field?: 'orgId' | 'sentinelId' },
+    options: { phase: 'validate' | 'read' | 'write'; retryable: boolean; field?: 'orgId' | 'sentinelId'; causeCode?: string },
   ) {
     super(message);
     this.name = 'ThresholdParameterStoreError';
@@ -57,6 +58,7 @@ export class ThresholdParameterStoreError extends Error {
     this.phase = options.phase;
     this.retryable = options.retryable;
     this.field = options.field;
+    this.causeCode = options.causeCode;
   }
 }
 
@@ -127,14 +129,17 @@ export function insertRecord(db: Database.Database, record: NewThresholdRecord):
     return Number(db.prepare(INSERT_SQL).run(record).lastInsertRowid);
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error);
+    const causeCode = error !== null && typeof error === 'object'
+      && 'code' in error && typeof error.code === 'string' ? error.code : undefined;
     log.error({
       err: message,
       orgId: record.org_id,
       sentinelId: record.sentinel_id,
+      causeCode,
       degraded: true,
     }, '④ 阈值记录追加失败');
     throw new ThresholdParameterStoreError('WRITE_FAILED', `threshold_values 写入失败: ${message}`, {
-      phase: 'write', retryable: true,
+      phase: 'write', retryable: true, causeCode,
     });
   }
 }

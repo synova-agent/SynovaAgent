@@ -22,15 +22,9 @@ function numberValue(value: unknown): number {
 }
 
 function sourceTypeValue(value: unknown): ProposalInput['sourceType'] | null {
-  switch (value) {
-    case 'customer_target':
-    case 'customer_measured':
-    case 'calibrated':
-    case 'manual_approved':
-      return value;
-    default:
-      return null;
-  }
+  if (value === 'customer_target' || value === 'customer_measured'
+    || value === 'calibrated' || value === 'manual_approved') return value;
+  return null;
 }
 
 function readRbac(req: Request): RbacContext | undefined {
@@ -99,7 +93,7 @@ function handle(handler: (req: Request, res: Response) => Promise<void>) {
       const message = error instanceof Error ? error.message : String(error);
       log.error({ err: message, degraded: true }, '阈值路由未预期失败');
       if (!res.headersSent) {
-        res.status(503).json({ ok: false, code: 'THRESHOLD_STORE_UNAVAILABLE', error: message, degraded: true });
+        res.status(503).json({ ok: false, code: 'THRESHOLD_INTERNAL_ERROR', error: message, degraded: true });
       }
     }
   };

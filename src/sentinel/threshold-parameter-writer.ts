@@ -12,6 +12,7 @@ import {
   type ThresholdRecord,
   type ThresholdSourceType,
 } from '../l4/threshold-parameter-store';
+import { loadSentinels } from './sentinel-loader';
 
 export interface Actor {
   id: string;
@@ -35,6 +36,8 @@ export interface ProposalInput {
 
 export type ThresholdWriteErrorCode =
   | 'THRESHOLD_NOT_FOUND'
+  | 'THRESHOLD_DEFINITION_NOT_FOUND'
+  | 'THRESHOLD_METRIC_NOT_FOUND'
   | 'THRESHOLD_NOT_PROPOSAL'
   | 'THRESHOLD_SOURCE_INVALID'
   | 'THRESHOLD_VALUE_INVALID'
@@ -88,6 +91,16 @@ function validateProposal(input: ProposalInput & { actor: Actor; idempotencyKey:
   }
   if (typeof input.defVersion !== 'string' || input.defVersion.trim().length === 0) invalid('defVersion 必填');
   if (input.reason !== undefined && typeof input.reason !== 'string') invalid('reason 必须为字符串');
+}
+
+function validateDefinition(input: ProposalInput): void {
+  const found = loadSentinels().sentinels.find(item => item.manifest.name === input.sentinelId);
+  if (!found) {
+    throw new ThresholdWriteError('THRESHOLD_DEFINITION_NOT_FOUND', 404, 'sentinel 阈值定义不存在');
+  }
+  if (!Object.prototype.hasOwnProperty.call(found.manifest.thresholds, input.metricKey)) {
+    throw new ThresholdWriteError('THRESHOLD_METRIC_NOT_FOUND', 404, 'metricKey 不在该 sentinel 的 thresholds 内');
+  }
 }
 
 function sha256(value: string): string {
@@ -146,8 +159,8 @@ function requeryAfterWriteFailure(
  * @output 新 proposalId；同键同载荷返回既有 ID 且 idempotent=true。
  * @degraded 无；存储失败上抛，唯一约束冲突后按键复核，不伪造成功。
  * @authority ③唯一④写入口的提案分支；只追加 proposal，不直接生效。
- * @not-here 不做 HTTP/RBAC、不批准、不读 manifest、不写其他存储。
- * @error 非法输入抛400；同键异载荷抛409；存储错误保持严格失败。
+ * @not-here 不做 HTTP/RBAC、不批准、不执行哨兵代码、不写其他存储。
+ * @error 非法输入抛400；定义或指标不存在抛404；同键异载荷抛409；存储错误保持严格失败。
  */
 export function createProposal(
   db: Database.Database,
@@ -155,6 +168,7 @@ export function createProposal(
   clock: Clock,
 ): { proposalId: number; idempotent: boolean } {
   validateProposal(input);
+  validateDefinition(input);
   const payloadHash = proposalHash(input);
   const existing = sameIdempotent(
     getThresholdRecordByIdempotencyKey(db, input.orgId, input.idempotencyKey),
@@ -222,11 +236,6 @@ export function approveProposal(
   if (proposal.record_kind !== 'proposal') {
     throw new ThresholdWriteError('THRESHOLD_NOT_PROPOSAL', 409, '目标不是 proposal');
   }
-  const records = listThresholdRecords(db, input.orgId, proposal.sentinel_id);
-  const alreadyEffective = records.find(record =>
-    record.record_kind === 'effective' && record.proposal_id === proposal.id,
-  );
-  if (alreadyEffective) return { effectiveId: alreadyEffective.id, idempotent: true };
   const current = listEffective(db, input.orgId, proposal.sentinel_id).find(record =>
     record.metric_key === proposal.metric_key && record.period === proposal.period,
   );
@@ -254,10 +263,19 @@ export function approveProposal(
   try {
     return { effectiveId: insertRecord(db, record), idempotent: false };
   } catch (error: unknown) {
-    const concurrent = requeryAfterWriteFailure(
-      db, input.orgId, input.idempotencyKey, payloadHash, 'effective', error,
+    if (!(error instanceof ThresholdParameterStoreError) || error.code !== 'WRITE_FAILED'
+      || error.causeCode !== 'SQLITE_CONSTRAINT_UNIQUE') throw error;
+    const concurrent = sameIdempotent(
+      getThresholdRecordByIdempotencyKey(db, input.orgId, input.idempotencyKey),
+      payloadHash,
+      'effective',
     );
-    return { effectiveId: concurrent.id, idempotent: true };
+    if (concurrent) return { effectiveId: concurrent.id, idempotent: true };
+    const approved = listThresholdRecords(db, input.orgId, proposal.sentinel_id).find(record =>
+      record.record_kind === 'effective' && record.proposal_id === proposal.id,
+    );
+    if (!approved) throw error;
+    return { effectiveId: approved.id, idempotent: true };
   }
 }
 

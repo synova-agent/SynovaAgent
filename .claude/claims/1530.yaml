@@ -9,7 +9,7 @@ writeset:
   - src/sentinel/runner.ts
   - src/deploy/bootstrap.ts
   - src/server.ts
-  - tests/contract/time-injection.test.ts
+  - src/sentinel/threshold-port-bridge.ts
   - tests/routes/thresholds.integration.test.ts
   - tests/sentinel/threshold-failclosed.test.ts
 done:

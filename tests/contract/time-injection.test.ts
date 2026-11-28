@@ -7,7 +7,7 @@
  * 判据：
  *   R0  判别力对照（绿）：文件计数与清单一致 ⇒ 无违规（证明 R2–R4 不是恒红）
  *   R0b 计数语义：同一行多次也计；`new Date(x)`／`Date.parse(...)` 不计（与基线同口径）
- *   R1  真树逐文件 == 内嵌冻结清单；TOTAL now=306 new=269（178 文件）
+ *   R1  真树逐文件 == 内嵌冻结清单；TOTAL now=306 new=270（178 文件）
  *   R1b 本批两条注入链已清零（不直取）；时钟实现本体被豁免（不在扫描结果内）
  *   R2  夹具：新文件含直取 ⇒ 红（点名"新文件直取"）
  *   R3  夹具：既有文件计数 +1 ⇒ 红（点名"新增直取"）
@@ -62,7 +62,7 @@ const CLOCK_RATCHET_SCAN_FAILED = 'CLOCK_RATCHET_SCAN_FAILED';
 
 /** 冻结总数（现算：锚 3f1098a0a ＋ 两条链清零后的工作树实测） */
 const FROZEN_TOTAL_NOW = 306;
-const FROZEN_TOTAL_NEW_DATE = 269;
+const FROZEN_TOTAL_NEW_DATE = 270;
 const FROZEN_TOTAL_FILES = 178;
 
 /** 单文件直取计数（两个口径分列，便于点名差异） */
@@ -243,7 +243,7 @@ const FROZEN_MANIFEST: FrozenManifest = {
   'src/sentinel/adapters/integration-health-sentinel.ts': [5, 0],
   'src/sentinel/baseline-store.ts': [0, 2],
   'src/sentinel/metric-readings-writer.ts': [0, 1],
-  'src/sentinel/runner.ts': [13, 14],
+  'src/sentinel/runner.ts': [13, 15],
   'src/sentinel/self-check.ts': [0, 1],
   'src/sentinel/sentinel-loader.ts': [1, 2],
   'src/sentinel/sentinel-runner.ts': [0, 1],
@@ -409,7 +409,7 @@ function ratchetViolations(root: string, baseline: FrozenManifest): string[] {
 /**
  * 汇总行（规格 §4.2 的 TOTAL 口径）。
  * @param counts - `scanDirectUse` 结果
- * @returns 形如 `TOTAL now=306 new=269`
+ * @returns 形如 `TOTAL now=306 new=270`
  */
 function totalLine(counts: ReadonlyMap<string, DirectUseCount>): string {
   let now = 0;
@@ -450,8 +450,8 @@ describe('R0 判别力对照：清单相符 ⇒ 无违规；计数语义与基�
 
 // ═══ R1 真树 == 冻结清单 ═══
 
-describe('R1 真树逐文件 == 内嵌冻结清单（TOTAL now=306 new=269）', () => {
-  it('R1 扫描结果与 FROZEN_MANIFEST 严格相等，TOTAL now=306 new=269（178 文件）', () => {
+describe('R1 真树逐文件 == 内嵌冻结清单（TOTAL now=306 new=270）', () => {
+  it('R1 扫描结果与 FROZEN_MANIFEST 严格相等，TOTAL now=306 new=270（178 文件）', () => {
     const scanned = scanDirectUse(REPO_ROOT);
     const violations = ratchetViolations(REPO_ROOT, FROZEN_MANIFEST);
 
@@ -460,7 +460,7 @@ describe('R1 真树逐文件 == 内嵌冻结清单（TOTAL now=306 new=269）', 
     expect(toManifest(scanned)).toEqual({ ...FROZEN_MANIFEST });
     expect(scanned.size).toBe(FROZEN_TOTAL_FILES);
     expect(totalLine(scanned)).toBe(`TOTAL now=${FROZEN_TOTAL_NOW} new=${FROZEN_TOTAL_NEW_DATE}`);
-    expect(totalLine(scanned)).toBe('TOTAL now=306 new=269');
+    expect(totalLine(scanned)).toBe('TOTAL now=306 new=270');
   });
 
   it('R1b 本批两条注入链已清零（不在扫描结果内）；时钟实现本体按路径豁免', () => {

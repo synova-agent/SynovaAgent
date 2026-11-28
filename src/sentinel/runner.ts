@@ -1211,7 +1211,10 @@ export class SentinelRunner {
    * 返回 L3WriteAPI 实现，供 L0 进化层调用。
    * 每个方法独立 try/catch，降级安全。
    */
-  getL0API(): import('@synova/evolution').L3WriteAPI {
+  getL0API(): import('@synova/evolution').L3WriteAPI & {
+    getThreshold(orgId: string, sentinelId: string, period?: string): Promise<{ warning: number; critical: number } | null>;
+    updateThreshold(orgId: string, sentinelId: string, threshold: { warning?: number; critical?: number }, period?: string): Promise<void>;
+  } {
     const self = this;
     return {
       async closeTicket(orgId: string, sentinelId: string): Promise<number> {
@@ -1254,22 +1257,26 @@ export class SentinelRunner {
         }
       },
 
-      async getThreshold(orgId: string, sentinelId: string): Promise<{ warning: number; critical: number } | null> {
+      async getThreshold(orgId: string, sentinelId: string, period?: string): Promise<{ warning: number; critical: number } | null> {
         const bareId = sentinelId.replace(/^sentinel-/, '');
         try {
           const { systemClock } = await import('../services/clock');
+          const selectedPeriod = period ?? systemClock.nowIso().slice(0, 7);
+          const periodSource = period === undefined ? 'clock' : 'explicit';
           const { getThresholdPort } = await import('../agent/threshold-service');
           const port = getThresholdPort();
           if (port) {
             const result = await port.resolve({
               orgId,
               sentinelId: bareId,
-              period: systemClock.nowIso().slice(0, 7),
+              period: selectedPeriod,
             });
             if (!result.ok || result.value.degraded) {
               log.warn({
                 orgId,
                 sentinelId,
+                period: selectedPeriod,
+                periodSource,
                 code: result.ok ? 'THRESHOLD_UNRESOLVED' : result.code,
                 degraded: true,
               }, 'getThreshold 阈值解析降级 — 使用默认值');
@@ -1295,9 +1302,9 @@ export class SentinelRunner {
         return { warning: 0.5, critical: 1.0 };
       },
 
-      async updateThreshold(orgId: string, sentinelId: string, threshold: { warning?: number; critical?: number }): Promise<void> {
+      async updateThreshold(orgId: string, sentinelId: string, threshold: { warning?: number; critical?: number }, period?: string): Promise<void> {
         try {
-          const existing = await this.getThreshold(orgId, sentinelId);
+          const existing = await this.getThreshold(orgId, sentinelId, period);
           const bareId = sentinelId.replace(/^sentinel-/, '');
           const { loadSentinels } = await import('./sentinel-loader');
           const found = loadSentinels().sentinels.find(item => item.manifest.name === bareId);
@@ -1305,6 +1312,9 @@ export class SentinelRunner {
           if (!found || !metricKey) throw new Error(`哨兵阈值定义不存在: ${bareId}`);
           const { systemClock } = await import('../services/clock');
           const nowIso = systemClock.nowIso();
+          const adjustedAt = new Date().toISOString();
+          const selectedPeriod = period ?? nowIso.slice(0, 7);
+          const periodSource = period === undefined ? 'clock' : 'explicit';
           const { getThresholdPort } = await import('../agent/threshold-service');
           const port = getThresholdPort();
           if (!port) throw new Error('THRESHOLD_PORT_NOT_WIRED');
@@ -1312,13 +1322,13 @@ export class SentinelRunner {
             orgId,
             sentinelId: bareId,
             metricKey,
-            period: nowIso.slice(0, 7),
+            period: selectedPeriod,
             warning: threshold.warning ?? existing?.warning ?? 0.5,
             critical: threshold.critical ?? existing?.critical ?? 1.0,
             sourceType: 'manual_approved',
             sourceId: `runner:${bareId}:${nowIso}`,
             defVersion: found.manifest.version,
-            reason: 'L3WriteAPI threshold adjustment',
+            reason: `L3WriteAPI threshold adjustment; adjustedAt=${adjustedAt}; periodSource=${periodSource}`,
             actor: { id: 'system:runner', role: 'system' },
             idempotencyKey: `runner:${orgId}:${bareId}:${metricKey}:${nowIso}`,
           });
@@ -1326,6 +1336,8 @@ export class SentinelRunner {
           log.info({
             orgId,
             sentinelId,
+            period: selectedPeriod,
+            periodSource,
             proposalId: result.value.proposalId,
             idempotent: result.value.idempotent,
           }, '[L3WriteAPI] 阈值提案已创建');

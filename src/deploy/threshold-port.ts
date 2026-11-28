@@ -23,6 +23,7 @@ import {
   type ThresholdWritePort,
 } from '../agent/threshold-service';
 import type { ThresholdResolution } from '../sentinel/types';
+import { setThresholdResolver } from '../sentinel/threshold-port-bridge';
 
 const log = createLogger('deploy/threshold-port');
 
@@ -168,5 +169,6 @@ export function registerThresholdPort(
 ): ThresholdPort {
   const port = createThresholdPort(db, options);
   setThresholdPort(port);
+  setThresholdResolver(port);
   return port;
 }

@@ -11,6 +11,7 @@ import { join } from 'path';
 import { createLogger } from '@synova/logger';
 import type { MetricRow, SentinelFinding, SentinelCheckResult, SentinelThresholdPair, ThresholdResolution } from './types';
 import { resolveThresholdResolution } from './threshold-resolver';
+import { getThresholdResolver } from './threshold-port-bridge';
 // #1463 B3：路径 → ESM 说明符的唯一真源（与 builtins.ts 共用，禁各自实现）
 import { toImportSpecifier } from './builtins';
 
@@ -294,35 +295,44 @@ export async function registerLoadedSentinels(): Promise<{ registered: number; e
             ? ctx.period
             : undefined;
           if (period) {
-            const unavailable = (): ThresholdResolution => ({
+            const unavailable = (code: 'STORE_UNAVAILABLE' | 'PORT_UNAVAILABLE'): ThresholdResolution => ({
               orgId: teamId,
               sentinelId: manifest.name,
               period,
               resolved: [],
               enhanceApplicable: 'unset',
               degraded: true,
-              errors: ['STORE_UNAVAILABLE'],
+              errors: [code],
             });
-            let resolution = unavailable();
-            try {
-              const { getThresholdPort } = await import('../agent/threshold-service');
-              const port = getThresholdPort();
-              if (port) {
-                const result = await port.resolve({ orgId: teamId, sentinelId: manifest.name, period });
-                if (result.value) resolution = result.value;
-              }
-            } catch (err: unknown) {
+            let resolution = unavailable('STORE_UNAVAILABLE');
+            const resolver = getThresholdResolver();
+            if (!resolver) {
+              resolution = unavailable('PORT_UNAVAILABLE');
               log.error({
-                err: err instanceof Error ? err.message : String(err),
+                code: 'PORT_UNAVAILABLE',
                 orgId: teamId,
                 sentinelId: manifest.name,
                 period,
                 degraded: true,
-              }, '④ 阈值解析异常 — fail-closed');
+              }, '阈值 resolver 桥未注册 — fail-closed');
+            } else {
+              try {
+                const result = await resolver.resolve({ orgId: teamId, sentinelId: manifest.name, period });
+                if (result.value) resolution = result.value;
+              } catch (err: unknown) {
+                log.error({
+                  err: err instanceof Error ? err.message : String(err),
+                  orgId: teamId,
+                  sentinelId: manifest.name,
+                  period,
+                  degraded: true,
+                }, '④ 阈值解析异常 — fail-closed');
+              }
             }
             (context as { thresholdResolution?: ThresholdResolution }).thresholdResolution = resolution;
             const unresolved = resolution.degraded === true && (
-              resolution.errors.includes('STORE_UNAVAILABLE') || resolution.resolved.some(item =>
+              resolution.errors.some(code => code === 'STORE_UNAVAILABLE' || code === 'PORT_UNAVAILABLE')
+              || resolution.resolved.some(item =>
                 item.reason === 'THRESHOLD_CONFLICT' || item.reason === 'THRESHOLD_ROW_INVALID',
               )
             );

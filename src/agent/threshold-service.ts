@@ -164,7 +164,7 @@ export function createThresholdService(
         });
         if (!result.ok) {
           summary.skipped += 1;
-          summary.errors.push(result.code);
+          summary.errors.push(`${result.code}:${metricKey}`);
         } else if (result.value.idempotent) {
           summary.skipped += 1;
         } else {

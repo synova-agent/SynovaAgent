@@ -5,7 +5,8 @@ import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { clearSentinelCache, registerLoadedSentinels } from '../../src/sentinel/sentinel-loader';
 import { destroySentinelRegistry, getSentinelRegistry } from '../../src/sentinel/registry';
-import { setThresholdPort, type ThresholdPort } from '../../src/agent/threshold-service';
+import type { ThresholdPort } from '../../src/agent/threshold-service';
+import { setThresholdResolver } from '../../src/sentinel/threshold-port-bridge';
 import { AuditService } from '../../src/services/audit-service';
 import { reconcileSchema } from '../../src/store/schema-migration';
 import type { ThresholdResolution } from '../../src/sentinel/types';
@@ -88,6 +89,7 @@ describe('#1530 D3 wrapper fail-closed（真实 loader/registry/audit）', () =>
     process.env.SENTINELS_FIXTURE_DIR = fixtureRoot;
     clearSentinelCache();
     destroySentinelRegistry();
+    setThresholdResolver(null);
     db = new Database(':memory:');
     reconcileSchema(db);
     AuditService.init(db);
@@ -95,7 +97,7 @@ describe('#1530 D3 wrapper fail-closed（真实 loader/registry/audit）', () =>
   });
 
   afterEach(() => {
-    setThresholdPort(null);
+    setThresholdResolver(null);
     AuditService.resetInstance();
     destroySentinelRegistry();
     clearSentinelCache();
@@ -139,7 +141,7 @@ describe('#1530 D3 wrapper fail-closed（真实 loader/registry/audit）', () =>
         selectedSource: 'manual_approved',
       }],
     });
-    setThresholdPort(portWithResolve(async () => ({ ok: true, value: expected })));
+    setThresholdResolver(portWithResolve(async () => ({ ok: true, value: expected })));
     const { result, context } = await runFixture();
 
     expect((globalThis as { __thresholdCheckCalls?: number }).__thresholdCheckCalls).toBe(1);
@@ -152,9 +154,22 @@ describe('#1530 D3 wrapper fail-closed（真实 loader/registry/audit）', () =>
     expect(AuditService.query(ORG, { action: 'threshold.unresolved' })).toHaveLength(0);
   });
 
+  it('resolver 桥未注册时显式 PORT_UNAVAILABLE，降级、审计且不调 check', async () => {
+    const { result, context } = await runFixture();
+
+    expect((globalThis as { __thresholdCheckCalls?: number }).__thresholdCheckCalls).toBe(0);
+    expect(result).toMatchObject({ findings: [], degraded: true, error: 'THRESHOLD_UNRESOLVED' });
+    expect((context as { thresholdResolution?: ThresholdResolution }).thresholdResolution).toMatchObject({
+      degraded: true,
+      errors: ['PORT_UNAVAILABLE'],
+      resolved: [],
+    });
+    expect(AuditService.query(ORG, { action: 'threshold.unresolved', actorId: 'system:threshold-wrapper' })).toHaveLength(1);
+  });
+
   it('D3a：THRESHOLD_CONFLICT 时不调 check、无 Finding，并以 system:threshold-wrapper 审计', async () => {
     const expected = resolution();
-    setThresholdPort(portWithResolve(async () => ({ ok: true, value: expected })));
+    setThresholdResolver(portWithResolve(async () => ({ ok: true, value: expected })));
     const { result, context } = await runFixture();
 
     expect((globalThis as { __thresholdCheckCalls?: number }).__thresholdCheckCalls).toBe(0);
@@ -173,7 +188,7 @@ describe('#1530 D3 wrapper fail-closed（真实 loader/registry/audit）', () =>
 
   it('D3b：STORE_UNAVAILABLE 时同样 fail-closed，不回退 manifest、不调 check', async () => {
     const unavailable = resolution({ resolved: [], errors: ['STORE_UNAVAILABLE'] });
-    setThresholdPort(portWithResolve(async () => ({
+    setThresholdResolver(portWithResolve(async () => ({
       ok: false,
       status: 503,
       code: 'THRESHOLD_STORE_UNAVAILABLE',
