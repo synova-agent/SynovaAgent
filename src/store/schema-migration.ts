@@ -15,13 +15,14 @@ import { orgsMigration } from './migrations/003-orgs';
 import { graphTriplesRebuildMigration } from './migrations/004-graph-triples-rebuild';
 import { enterpriseScanMigration } from './migrations/006-enterprise-scan';
 import { metricObservationsMigration } from './migrations/007-metric-observations';
+import { thresholdValuesMigration } from './migrations/008-threshold-values';
 
 const log = createLogger('store/schema-migration');
 
 // ═══ 常量 ═══
 
 /** 当前 schema 版本。每次新增迁移文件时递增。 */
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 
 // ═══ Migration 定义 ═══
 
@@ -50,6 +51,7 @@ const migrations: Migration[] = [
   enterpriseScanMigration,
   // #1431（阶段 2 · T1）: 指标观测严格表 metric_observations（四键 + period，旧表零改动）
   metricObservationsMigration,
+  thresholdValuesMigration,
 ];
 
 // ═══ 版本门禁类型（#964 Q-8，裁 395） ═══
