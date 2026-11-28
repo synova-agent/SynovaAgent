@@ -17,7 +17,7 @@
 - `git grep -c "Date.now()" HEAD -- tests/acceptance/mvp1-m4-output-face.test.ts` → 无输出（exit 1）＝ 零命中（`git grep -c` 不打印 0）；注入缝 `tests/acceptance/support/clock.ts` 代码落点 1 处 ＋ 1 行注释提及（实测 `git grep -c` 计 2 行）
 
 ## 红线
-- UI 只呈现不判断（宪章 §4.4/§4.5）；**不得宣称「流式/链路追踪」**（T2-3 归 #867；electron-renderer 内 trace-context import = 0）
+- UI 只呈现不判断（宪章 §6.3）；**不得宣称「流式/链路追踪」**（T2-3 归 #867；electron-renderer 内 trace-context import = 0）
 - 未选客户**零请求**，不展示跨客户聚合数
 - cost≡0 语义版本 `cost0-v1`（#1050 落地后重钉 0.5/0.6）
 
