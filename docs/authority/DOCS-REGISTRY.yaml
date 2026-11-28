@@ -9,12 +9,26 @@
 
 documents:
 
+  - id: DOC-1528-01
+    type: devdoc
+    path: docs/synova/coordination/只读复核-WorkBuddy现状报告-20261128.md
+    status: active
+    owner: CTO
+    note: "#1528 阈值裁定落地同期复核件：WorkBuddy 现状报告七项关键判断逐条裁定 + 6 处补正（④a 两张表、决策台账 GOAL 锚点不可用、目标面无 UI 等）；base a3d45b00d；静态核查，测试未运行；sha256 FF32A09DD8A4C6174D665996847CFCD13F87BD46C4FADB2DA6A166D26B4633AD（17936 B）。"
+
+  - id: DOC-1528-02
+    type: devdoc
+    path: docs/synova/coordination/编码指令-首片目标结果回验闭环-20261128.md
+    status: active
+    owner: CTO
+    note: "首片 DEV DOC v1.6（v1.4 经关卡 A 五轮通过；v1.5 登记阈值冲突 U12；v1.6 按创始人 2026-11-28 裁定解除 U12，契约零变更、首片仍阈值零变更）：目标→决定→行动→结果回验→链式召回，单目标单经营面；写集含 decision-capture 扩字段、outcome-verification（④c）、goal-navigation-service/port、queryNodesStrict、workspace-data 4 端点；零迁移/零 UI；时间注入 Clock；base a3d45b00d；派单硬前置 U6+U10+U11；sha256 9DEFF037A834271A5F1840D8811CA9F9A5DA8BCAE2F000564D71AC7BE7BC44FE（74510 B）。"
+
   - id: DOC-1520-01
     type: devdoc
     path: docs/synova/coordination/编码指令-ingest-v0-V3-哨兵阈值评估-20261125.md
     status: active
     owner: CTO
-    note: "#1520 ingest v0 V3 首个销售哨兵（客户目标达成）DEV DOC v2.0＋§11 本体层 v2.11 对齐（冻结）；关卡 A 四轮整改 10→4→2→0，结论可交付 coding（0 阻塞）；base ff5b94f53；sha256 775528B3B7ACF10FE7C81DCB9F5861A3C07F20ED6BC527EA7600F99A25F16A30；创始人 2026-11-26 四条裁定已落（只消费 sales.target/performance、thresholdSource=customer_target、写真实 sentinel_events、severity 复用枚举且永不 critical）；§11 补 finding 目标态字段/报正向/缺失三态/分母与 state；阈值归属（②档三层 vs ④客户参数）登记为待裁冲突。"
+    note: "#1520 ingest v0 V3 首个销售哨兵（客户目标达成）DEV DOC v2.1＋§11 本体层 v2.11 对齐（冻结）；关卡 A 四轮整改 10→4→2→0，结论可交付 coding（0 阻塞）；base ff5b94f53；sha256 6077D21D7E13E332E186E1EF0DAE86C87E6743244E5A0A4429EEE887C6062A83（39138 B）；创始人 2026-11-26 四条裁定已落；v2.1（#1528）按创始人 2026-11-28 阈值归属裁定：B1/B2 由待裁改已裁、sourceType 四类词表（thresholdSource=customer_target 保留为别名）、每对象 threshold 输出、enhanceApplicable:false 声明、去掉 L2 直读口径。"
 
   - id: DOC-1456-01
     type: devdoc
@@ -2075,14 +2089,14 @@ documents:
     path: docs/synova/Synova产品宪章.md
     status: active
     owner: CTO
-    note: "创始人2026-11-28裁定当前执行版v8.8：补全异常、正向偏离、目标达成、有效实践与重要决策的经营经验形成和链式召回，明确①–⑥协作、适用条件、反例与受控沉淀；采纳PR #1525评论15393，更新CompanyOS独立定位、事实权威与公开契约连接边界；院方原件同步另行完成。"
+    note: "创始人2026-11-28裁定当前执行版v8.9（#1528）：在v8.8（经营经验形成与链式召回、CompanyOS边界）基础上**只新增§4.3.2阈值职责与来源分层**——定义/方向/适用指标/报警·增强语义/默认先验归③内容、②档只作变更治理档位不入本体结构、客户当期生效值归④并区分customer_target/customer_measured/calibrated/manual_approved四类来源（实测不是阈值）、manifest/行业/专业承载默认、客户文件只作提案经③写④、运行时顺序与显式失败、输出含来源/期间/版本/状态/实际选中来源、报警与增强同规则、禁运行期回写extensions/**/thresholds.json；旧数字层映射废止（按语义角色表述）；sha256 020D1F52EB37A875099564A00653C536A7A52BC74B8761864BC4D7D8BC0AE0DB（37755 B）；院方原件同步另行完成。"
 
   - id: DOC-1337
     type: governance
     path: docs/synova/Synova-首个客户主线-总体施工规格与Win-CTO交接-v1.0-2026-11-15.md
     status: active
     owner: CTO
-    note: "首个客户主线总体施工与Win CTO交接入口v1.6；同步宪章v8.8的正反向经营经验链、授权执行、CompanyOS独立边界和DSH当前钉版指针；日期化状态快照不作当前事实；不替代各票Mandate。"
+    note: "首个客户主线总体施工与Win CTO交接入口v1.7（#1528）：在v1.6基础上新增§3.1.1阈值归属与来源分层（含sourceType词表、层编号语义角色对照、运行时顺序与显式失败、输出契约、报警/增强同规则、7条验收）、阶段3完成标准补阈值/正向观测项、§13登记本体规范v2.11镜像待院方同步3条冲突；同步宪章v8.9；日期化状态快照不作当前事实；不替代各票Mandate；sha256 BECFD3EB95FE13DE39D3E77B08CFBB7ACF9791EA724D0BE063BF0F4FFA36EBD8（52438 B）。"
   # ---- #1394：post-commit 审计默认关闭与活性指令清扫 ----
   - id: DOC-1394-01
     type: governance
