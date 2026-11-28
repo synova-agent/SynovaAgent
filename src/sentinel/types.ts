@@ -123,6 +123,39 @@ export interface SentinelThresholdPair {
   critical: number;
 }
 
+export type ThresholdResolutionReason =
+  | 'NO_CUSTOMER_VALUE'
+  | 'CUSTOMER_VALUE_STALE'
+  | 'THRESHOLD_CONFLICT'
+  | 'THRESHOLD_ROW_INVALID'
+  | 'CONTENT_LAYER_UNSUPPORTED'
+  | 'LEGACY_NO_PERIOD';
+
+export interface ResolvedThreshold {
+  metricKey: string;
+  warning: number;
+  critical: number;
+  enhance: number | null;
+  unit: string | null;
+  sourceType: import('../l4/threshold-parameter-store').ThresholdSourceType | null;
+  sourceId: string | null;
+  period: string | null;
+  defVersion: string;
+  state: 'effective' | 'missing' | 'invalid';
+  selectedSource: import('../l4/threshold-parameter-store').ThresholdSourceType | null;
+  reason?: ThresholdResolutionReason;
+}
+
+export interface ThresholdResolution {
+  orgId: string;
+  sentinelId: string;
+  period: string;
+  resolved: ResolvedThreshold[];
+  enhanceApplicable: 'yes' | 'no' | 'unset';
+  degraded: boolean;
+  errors: string[];
+}
+
 // ═══ Sentinel 接口 ═══
 
 /** 哨兵配置 */
