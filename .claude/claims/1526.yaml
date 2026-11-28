@@ -4,6 +4,7 @@ writeset:
   - AGENTS.md
   - docs/authority/DOCS-REGISTRY.yaml
   - docs/synova/Synova产品宪章.md
+  - docs/synova/Synova-首个客户主线-总体施工规格与Win-CTO交接-v1.0-2026-11-15.md
   - memory/notes/proposed/2026-11-28-charter-v88-experience-companyos.md
 done:
   - verify: bash scripts/doc-system/check-doc-truth.sh
