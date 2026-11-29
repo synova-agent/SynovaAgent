@@ -141,13 +141,19 @@ router.post('/api/evolution/proposals/:id/approve', async (req: Request, res: Re
       getEvolutionThresholdPort(),
     );
 
-    const orgPool = req.body?.orgPool as string[] | undefined;
+    const auth = (req as Request & { auth?: { orgId?: string } }).auth;
+    const orgId = typeof auth?.orgId === 'string' ? auth.orgId.trim() : '';
+    if (!orgId) {
+      log.warn({ code: 'ORG_ID_MISSING', proposalId: id, degraded: true }, '审批缺少租户 — fail-closed');
+      res.status(403).json({ ok: false, code: 'ORG_ID_MISSING', error: '审批需要已认证租户' });
+      return;
+    }
     const proposal = await approveProposal(
       memoryStore as unknown as import('@synova/evolution').AgentMemoryStoreLike,
       id,
       l3,
       rvm,
-      orgPool,
+      [orgId],
     );
 
     if (!proposal) {

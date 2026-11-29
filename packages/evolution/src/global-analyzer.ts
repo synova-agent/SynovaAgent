@@ -398,8 +398,12 @@ export async function approveProposal(
       return null;
     }
 
-    // 2. 渐灰发布阈值变更
-    const pool = orgPool && orgPool.length > 0 ? orgPool : ['default'];
+    // 2. 渐灰发布阈值变更（目标租户必须由调用方从认证上下文派生；空池 fail-closed）
+    const pool = orgPool ?? [];
+    if (pool.length === 0) {
+      log.warn({ proposalId, degraded: true }, '审批无合法目标租户 — 拒绝灰度发布');
+      return null;
+    }
     const thresholdInput = proposal.changes.map(c => ({
       sentinelId: c.sentinelId,
       warning: c.to.warning,
@@ -407,7 +411,13 @@ export async function approveProposal(
     }));
 
     // 第一阶段: 10% 灰度
-    await rvm.gradualRollout({ snapshotId, orgPool: pool, percentage: 10, thresholds: thresholdInput });
+    const rollout = await rvm.gradualRollout({
+      snapshotId, orgPool: pool, percentage: 10, thresholds: thresholdInput,
+    });
+    if (rollout.proposalsCreated === 0) {
+      log.warn({ proposalId, targetOrgs: rollout.orgs.length, degraded: true }, '审批未落任何阈值提案 — 不标记 approved');
+      return null;
+    }
 
     // 3. 更新提案状态
     proposal.status = 'approved';

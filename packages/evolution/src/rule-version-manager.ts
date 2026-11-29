@@ -466,10 +466,10 @@ export class RuleVersionManager {
    *
    * @returns 实际应用调整的组织列表
    */
-  async gradualRollout(input: GradualRolloutInput): Promise<string[]> {
+  async gradualRollout(input: GradualRolloutInput): Promise<{ orgs: string[]; proposalsCreated: number }> {
     if (!this.thresholdPort) {
       log.warn({ snapshotId: input.snapshotId, degraded: true }, 'THRESHOLD_PORT_NOT_WIRED — 灰度发布跳过');
-      return [];
+      return { orgs: [], proposalsCreated: 0 };
     }
 
     const { orgPool, percentage, thresholds, snapshotId } = input;
@@ -511,7 +511,7 @@ export class RuleVersionManager {
       proposalsCreated: applied,
     }, '灰度发布提案完成');
 
-    return targetOrgs;
+    return { orgs: targetOrgs, proposalsCreated: applied };
   }
 
   async checkGrayscaleHealth(versionId: string): Promise<{ versionId: string; healthScore: number; recommendation: 'advance' | 'rollback' | 'monitor' }> {

@@ -288,7 +288,7 @@ describe('#1530 T3 停运行期阈值内容回写', () => {
       memory.remember({
         orgId: 'global',
         key: `score_${i}`,
-        value: JSON.stringify({ sentinelId: 'F1_KZ', score: 1 }),
+        value: JSON.stringify({ sentinelId: 'ai-ecosystem-fit', score: 1 }),
         type: 'enterprise_fact',
         confidence: 1,
         source: 'test',
@@ -304,6 +304,9 @@ describe('#1530 T3 停运行期阈值内容回写', () => {
     app.use(express.json());
     app.use((req: Request, _res, next) => {
       (req as Request & { rbac: { authenticated: boolean } }).rbac = { authenticated: true };
+      (req as Request & { auth: { sub: string; role: string; orgId: string } }).auth = {
+        sub: 'admin-a', role: 'admin', orgId: 'org-a',
+      };
       next();
     });
     app.use(evolutionRoutes);
@@ -337,12 +340,20 @@ describe('#1530 T3 停运行期阈值内容回写', () => {
       const approveResponse = await fetch(`${baseUrl}/api/evolution/proposals/${encodeURIComponent(proposalId)}/approve`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: '{}',
+        body: JSON.stringify({ orgPool: ['attacker-org'] }),
       });
       const approveBody = await approveResponse.json() as { ok: boolean; proposal: { id: string; status: string } };
       expect(approveResponse.status).toBe(200);
       expect(approveBody.ok).toBe(true);
       expect(approveBody.proposal).toMatchObject({ id: proposalId, status: 'approved' });
+      const orgRows = db.prepare(
+        "SELECT COUNT(*) AS count FROM threshold_values WHERE org_id = ? AND record_kind = 'proposal'",
+      ).get('org-a') as { count: number };
+      expect(orgRows.count).toBeGreaterThan(0);
+      const foreignRows = db.prepare(
+        'SELECT COUNT(*) AS count FROM threshold_values WHERE org_id = ?',
+      ).get('attacker-org') as { count: number };
+      expect(foreignRows.count).toBe(0);
       expect(sha256(readFileSync(TEST_PATH))).toBe(beforeHash);
       expect(readFileSync(TEST_PATH).equals(beforeBytes)).toBe(true);
       expect(existsSync(TEST_PATH)).toBe(true);

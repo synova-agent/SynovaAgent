@@ -158,7 +158,8 @@ describe('RuleVersionManager', () => {
       };
 
       const affected = await mgr.gradualRollout(input);
-      expect(affected).toEqual(['orgA', 'orgB']);
+      expect(affected.orgs).toEqual(['orgA', 'orgB']);
+      expect(affected.proposalsCreated).toBe(2);
       expect(port.createProposal).toHaveBeenCalledTimes(2);
       for (const [index, orgId] of ['orgA', 'orgB'].entries()) {
         expect(port.createProposal.mock.calls[index][0]).toMatchObject({
@@ -185,7 +186,8 @@ describe('RuleVersionManager', () => {
       };
 
       const affected = await mgr.gradualRollout(input);
-      expect(affected).toEqual(['orgA', 'orgB', 'orgC']);
+      expect(affected.orgs).toEqual(['orgA', 'orgB', 'orgC']);
+      expect(affected.proposalsCreated).toBe(3);
       expect(port.createProposal).toHaveBeenCalledTimes(3);
       expect(port.createProposal.mock.calls.every(call => call[0].sourceId === 'gradual:snap-gradual-100:F1')).toBe(true);
       expect(mem.recall('orgA', 'threshold_F1')).toBeNull();
@@ -200,7 +202,7 @@ describe('RuleVersionManager', () => {
         percentage: 100,
         thresholds: [{ sentinelId: 'F1', warning: 0.8, critical: 0.4 }],
       });
-      expect(result).toEqual([]);
+      expect(result).toEqual({ orgs: [], proposalsCreated: 0 });
       expect(mem.recall('orgA', 'threshold_F1')).toBeNull();
     });
   });
