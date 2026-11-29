@@ -44,6 +44,8 @@ export const VALID_GOAL_STATUSES: readonly GoalStatus[] = [
  * @contract currentValue ≤ targetValue 表示正向指标（如营收），反之亦然。
  */
 export interface GoalMetric {
+  /** ④a 四键中的指标身份（旧目标可缺省，由读模型显式报缺链） */
+  metricId?: string;
   /** 指标名称（如 "营收增长率", "利润率"） */
   metricName: string;
   /** 当前实测值 */

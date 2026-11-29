@@ -1,0 +1,8 @@
+writeset:
+  - .claude/claims/1530.yaml
+  - docs/authority/DOCS-REGISTRY.yaml
+  - docs/synova/coordination/编码指令-1530-阈值运行时实现-20261128.md
+done:
+  - verify: bash scripts/doc-system/check-doc-truth.sh
+  - verify: bash scripts/doc-system/doc-registry-gate.sh
+note: "#1530 DEV DOC v1.4 收口：§5.7 改写为 T3 终态（取消自动调整、proposal 持久化、审批租户 fail-closed）、§8 登记 U10–U17、§9/§10 记录三轮复核与 T1–T3 合并；仅文档。"

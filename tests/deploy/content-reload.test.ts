@@ -17,7 +17,13 @@ import * as os from 'os';
 import * as path from 'path';
 import { reloadContentTypes } from '../../src/deploy/content-reload';
 import type { ContentInitReport } from '../../src/deploy/content-registry';
+import {
+  acquireLock,
+  findResidualFixtures,
+  LOCK_REL,
+} from '../../scripts/control-tower/probe-content-reload';
 
+const REPO_ROOT = path.resolve(process.cwd());
 const tmpDirs: string[] = [];
 
 function mkTmpDir(): string {
@@ -61,22 +67,29 @@ function fakeReport(types: { type: string; dir: string; ok: boolean; error?: str
 describe('内容面热重扫（#198 · K12-15）', () => {
   it('V1 真跑：默认路径穿真 initContentTypes + 真 extensions 内容面 ⇒ 全部 type 装配成功且不降级', async () => {
     const dataDir = mkTmpDir();
-    const r = await reloadContentTypes({ dataDir });
+    const lock = await acquireLock(REPO_ROOT);
+    try {
+      expect(lock.path).toBe(path.join(REPO_ROOT, LOCK_REL));
+      expect(findResidualFixtures(REPO_ROOT)).toEqual([]);
+      const r = await reloadContentTypes({ dataDir });
 
-    // 真跑：用了默认 reload（真 initContentTypes）⇒ reloaded 非空且覆盖全量 reachable+有 loader 的项
-    expect(r.reloaded.length).toBeGreaterThan(0);
-    expect(r.retained).toEqual([]);
-    expect(r.degraded).toBe(false);
-    expect(r.errors).toEqual([]);
-    // 每项都有可读身份（type@version），version 缺失时为 unknown
-    for (const item of r.reloaded) {
-      expect(item.identity).toMatch(/^[a-z0-9-]+@[^@]+$/);
-      expect(item.verified.length).toBeGreaterThan(0);
+      // 真跑：用了默认 reload（真 initContentTypes）⇒ reloaded 非空且覆盖全量 reachable+有 loader 的项
+      expect(r.reloaded.length).toBeGreaterThan(0);
+      expect(r.retained).toEqual([]);
+      expect(r.degraded).toBe(false);
+      expect(r.errors).toEqual([]);
+      // 每项都有可读身份（type@version），version 缺失时为 unknown
+      for (const item of r.reloaded) {
+        expect(item.identity).toMatch(/^[a-z0-9-]+@[^@]+$/);
+        expect(item.verified.length).toBeGreaterThan(0);
+      }
+      // 真跑必须包含已知内容项（防"空集合也算绿"）
+      const types = r.reloaded.map((x) => x.type);
+      expect(types).toContain('locale');
+      expect(types).toContain('sentinel');
+    } finally {
+      lock.release();
     }
-    // 真跑必须包含已知内容项（防"空集合也算绿"）
-    const types = r.reloaded.map((x) => x.type);
-    expect(types).toContain('locale');
-    expect(types).toContain('sentinel');
   }, 120_000);
 
   it('V2 失败隔离：坏内容拒绝新绑定 + 留清单 + 降级外传 + 不抛', async () => {

@@ -61,6 +61,7 @@ import documentRoutes from './routes/documents';
 import permissionRoutes from './routes/permissions';
 import sentinelHealthRoutes from './routes/sentinel-health';
 import sentinelRoutes from './routes/sentinel';
+import thresholdRoutes from './routes/thresholds';
 import dataRoutes from './routes/data'; // V4.2.9 — 数据上传 API
 import dataLifecycleRoutes from './routes/data-lifecycle'; // D40 — GDPR 可携带权+被遗忘权
 import reloadRoutes from './routes/reload';
@@ -555,6 +556,7 @@ export async function createServer(): Promise<Server> {
   app.use(documentRoutes);
   app.use(permissionRoutes);
   app.use('/api/sentinel', sentinelHealthRoutes);
+  app.use('/api/sentinel', thresholdRoutes);
   app.use('/api/sentinel', sentinelRoutes);
   app.use(reloadRoutes);
   app.use(adaptersRoutes);

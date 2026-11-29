@@ -9,6 +9,34 @@
 
 documents:
 
+  - id: DOC-1530-01
+    type: devdoc
+    path: docs/synova/coordination/编码指令-1530-阈值运行时实现-20261128.md
+    status: active
+    owner: CTO
+    note: "#1530 阈值运行时实现 DEV DOC v1.4（T3 收口：取消自动调整、proposal 持久化与审批租户 fail-closed；T1 合并 cc620d1b5、T2 合并 872f9c58a、T3 合并 c03755e18；三轮复核 15548/15574/15593，最后 P1 由 CTO 亲手修复；U10–U17 登记）；sha256 93B4086E82ED342212D0F8CA226BC40C3AC9DEAF97494A943F1AED802E1EECC3（40873 B）。"
+
+  - id: DOC-1528-01
+    type: devdoc
+    path: docs/synova/coordination/只读复核-WorkBuddy现状报告-20261128.md
+    status: active
+    owner: CTO
+    note: "#1528 阈值裁定落地同期复核件：WorkBuddy 现状报告七项关键判断逐条裁定 + 6 处补正（④a 两张表、决策台账 GOAL 锚点不可用、目标面无 UI 等）；base a3d45b00d；静态核查，测试未运行；sha256 AA22C9B7D6D8E8BB27646E2C5009BCAC41F068974F82151A5BACBE578BCA910C（18021 B）。"
+
+  - id: DOC-1528-02
+    type: devdoc
+    path: docs/synova/coordination/编码指令-首片目标结果回验闭环-20261128.md
+    status: active
+    owner: CTO
+    note: "首片 DEV DOC v1.8（v1.4 关卡 A 五轮通过；v1.5 U12；v1.6 解除 U12；v1.7 关闭 U6/U10/U11；v1.8 修正 B12 与 §5.5 冲突，契约零变更）：目标→决定→行动→结果回验→链式召回，单目标单经营面；写集含 decision-capture 扩字段、outcome-verification（④c）、goal-navigation-service/port、queryNodesStrict、workspace-data 4 端点；零迁移/零 UI；时间注入 Clock；U6=#1537、U10 已钉入、U11=方案 A（L2 接缝→captureDecision，不声称 §4.4 ③）；**B12：内部"不存在"⇒503，404 仅由端口严格读决定**；sha256 40B8AF22765E9AED0F9CD713E6EF6FC5D01447EC8ECF1332172B3F9D052DB159（76188 B）。"
+
+  - id: DOC-1520-01
+    type: devdoc
+    path: docs/synova/coordination/编码指令-ingest-v0-V3-哨兵阈值评估-20261125.md
+    status: active
+    owner: CTO
+    note: "#1520 ingest v0 V3 首个销售哨兵（客户目标达成）DEV DOC v2.1＋§11 本体层 v2.11 对齐（冻结）；关卡 A 四轮整改 10→4→2→0，结论可交付 coding（0 阻塞）；base ff5b94f53；sha256 E02CD20B7725AB81FE5A33C690C6E3C6B720CD5BB301DFCA1CD26FF44254524B（39215 B）；创始人 2026-11-26 四条裁定已落；v2.1（#1528）按创始人 2026-11-28 阈值归属裁定：B1/B2 由待裁改已裁、sourceType 四类词表（thresholdSource=customer_target 保留为别名）、每对象 threshold 输出、enhanceApplicable:false 声明、去掉 L2 直读口径。"
+
   - id: DOC-1456-01
     type: devdoc
     path: docs/synova/coordination/编码指令-1456-win-backend-spawn-20261123.md
@@ -516,7 +544,7 @@ documents:
     path: docs/synova/extensions内容面规范-v0.1-镜像.md
     status: active
     owner: synova-governance-converge
-    note: "extensions 内容面规范 v0.1 镜像（源=院方规范；#253 `0bdaec491` 合入但未登记台账 ⇒ D782 D2 登记门禁在后续分支上恒红，K12-01 段二合并时按门禁要求补登）。产品宪章 §5.6/§5.7 与 K12/K4 多张卡面引用此规范。"
+    note: "extensions 内容面规范 v0.1 镜像（源=院方规范；#253 `0bdaec491` 合入但未登记台账 ⇒ D782 D2 登记门禁在后续分支上恒红，K12-01 段二合并时按门禁要求补登）。产品宪章 §5.1/§5.2 与 K12/K4 多张卡面引用此规范。"
 
   - id: DOC-0258
     type: governance
@@ -734,7 +762,7 @@ documents:
     path: docs/specs/ontology/本体层规范-v2.11.md
     status: active
     owner: CTO
-    note: "② 本体层执行规范（目标态）定稿镜像；权威源在院方；8 项技术决策＋9 处必改＋C1–C3 勘误已落。"
+    note: "② 本体层执行规范（目标态）定稿镜像；权威源在院方；8 项技术决策＋9 处必改＋C1–C3 勘误已落。2026-11-28（#1528）依创始人裁定**产品仓覆盖 §11.3/§11.6 阈值口径**（定义归③内容、②档仅治理档位、客户生效值归④四类来源、客户文件只作提案经③写④、运行时顺序与显式失败、输出字段、报警与增强同规则、禁运行期回写；旧 L1/L1.5/L2 直读与‘④d 不放阈值’废止）；院方同步后以原件为准，覆盖为单 commit 可 revert。"
 
   # ---- CTO 2026-10-20：产品宪章 v8.3 镜像存档（取代 v8.1 镜像）----
   - id: DOC-0225
@@ -2061,21 +2089,21 @@ documents:
     path: decisions/implemented/product/2026-11-15-goal-navigation-enterprise-context.md
     status: active
     owner: CTO
-    note: "创始人确认⑤为目标驱动的持续经营导航；②①③④共同构成跨模型企业上下文与验证核心；含链式召回；已落入当前执行版宪章v8.5。"
+    note: "创始人确认⑤为目标驱动的持续经营导航；②①③④共同构成跨模型企业上下文与验证核心；含链式召回；已落入当前执行版宪章v8.7。"
 
   - id: DOC-1336
     type: decision
-    path: docs/synova/产品宪章-v8.5-修订稿.md
+    path: docs/synova/Synova产品宪章.md
     status: active
     owner: CTO
-    note: "创始人裁定当前执行版：⑤持续经营导航、②①③④企业上下文、双向链式召回、因果验证与A/B原则；院方原件同步另行完成。"
+    note: "创始人2026-11-28裁定当前执行版v8.9（#1528）：在v8.8（经营经验形成与链式召回、CompanyOS边界）基础上**只新增§4.3.2阈值职责与来源分层**——定义/方向/适用指标/报警·增强语义/默认先验归③内容、②档只作变更治理档位不入本体结构、客户当期生效值归④并区分customer_target/customer_measured/calibrated/manual_approved四类来源（实测不是阈值）、manifest/行业/专业承载默认、客户文件只作提案经③写④、运行时顺序与显式失败、输出含来源/期间/版本/状态/实际选中来源、报警与增强同规则、禁运行期回写extensions/**/thresholds.json；旧数字层映射废止（按语义角色表述）；sha256 020D1F52EB37A875099564A00653C536A7A52BC74B8761864BC4D7D8BC0AE0DB（37755 B）；院方原件同步另行完成。"
 
   - id: DOC-1337
     type: governance
     path: docs/synova/Synova-首个客户主线-总体施工规格与Win-CTO交接-v1.0-2026-11-15.md
     status: active
     owner: CTO
-    note: "首个客户主线总体施工与Win CTO交接入口；链式召回和双向经营回放施工契约；不替代各票Mandate。"
+    note: "首个客户主线总体施工与Win CTO交接入口v1.7（#1528）：在v1.6基础上新增§3.1.1阈值归属与来源分层（含sourceType词表、层编号语义角色对照、运行时顺序与显式失败、输出契约、报警/增强同规则、7条验收）、阶段3完成标准补阈值/正向观测项；§13为「院方镜像覆盖说明」（2026-11-28 依创始人裁定产品仓覆盖本体规范v2.11 §11.3/§11.6、不留两说、单commit可revert）；§1.2.1 指针同步v8.9；不替代各票Mandate；sha256 C36340DB4097DFCA0020222C8189459C916572193BFE1DF0B41EB01F1353B246（52917 B）。"
   # ---- #1394：post-commit 审计默认关闭与活性指令清扫 ----
   - id: DOC-1394-01
     type: governance
@@ -2242,3 +2270,21 @@ documents:
     status: draft
     owner: CTO
     note: "#1541 首片 §7-G 桌面 UI 任务卡（主线 CTO 转入，本线统筹）：只消费 E1-E4 ＋ 既有 goals 列表端点，不改后端。CTO 已核：字段不缺（GoalExperience/GoalVerification/GoalReading 覆盖全部 UI 面）；渲染层对目标面零命中（ActiveView 无 goal）⇒ 属新建视图。含 §8-1 跨线契约冲突（导航冻结 vs 新入口，待裁定）、§8-2 时间源；§5.3 三联对账（页面==API==库）与 §5.4 六条失败面。"
+  - id: DOC-1336-01
+    type: decision
+    path: Synova-企业认知总图-点线面体-v1.0-2026-11-28.md
+    status: draft
+    owner: CTO
+    note: "#1336 配套认知总图：点线面体、参数贯穿、人机协同组织与岗位 Synova；正式裁定口径以产品宪章 v8.7 为准。"
+  - id: DOC-1336-02
+    type: governance
+    path: gate-exemptions/2026-11-28-charter-v87-docs.md
+    status: active
+    owner: CTO
+    note: "PR #1525 独立登记保护豁免：仅覆盖本PR的 DOCS-REGISTRY.yaml 同步与豁免文件自覆盖；复核指针为 #1525，授权任务为 #1336。"
+  - id: DOC-1336-03
+    type: governance
+    path: gate-exemptions/2026-11-28-charter-v86-docs.md
+    status: active
+    owner: CTO
+    note: "【补登 · 2026-11-25 by UI 线 CTO】main 上已存在但未登记（同批只登记了 v87，漏了 v86），导致 doc-registry-gate 在同步过 main 的工作树里恒红。属 #1336 配套件，归属数据线；此条仅为解开共享门禁的机械补登，不改变豁免语义。"

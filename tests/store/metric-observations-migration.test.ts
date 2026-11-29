@@ -141,17 +141,17 @@ describe('迁移 007：metric_observations（#1431 T1）', () => {
     legacyTableSqlBefore = tableSql(db, 'metric_readings');
     legacyTableInfoBefore = JSON.stringify(tableInfo(db, 'metric_readings'));
     legacyRowsBefore = oldMetricReadingRows(db);
-    reconcileSchema(db); // v6 ⇒ 只执行 v7
+    reconcileSchema(db); // v6 ⇒ 依次执行 v7、v8
   });
 
   afterEach(() => {
     db.close();
   });
 
-  it('迁移元数据：version=7、name=metric-observations；SCHEMA_VERSION=7', () => {
+  it('迁移元数据：version=7、name=metric-observations；SCHEMA_VERSION=8', () => {
     expect(metricObservationsMigration.version).toBe(7);
     expect(metricObservationsMigration.name).toBe('metric-observations');
-    expect(SCHEMA_VERSION).toBe(7);
+    expect(SCHEMA_VERSION).toBe(8);
   });
 
   it('新表按 v2 §3 建表：15 列且顺序逐字一致；NOT NULL / 可空集合正确', () => {
@@ -210,11 +210,11 @@ describe('迁移 007：metric_observations（#1431 T1）', () => {
     expect(integrity[0].integrity_check).toBe('ok');
   });
 
-  it('版本推进：schema_version 最大数值版本 = 7（v6 ⇒ v7，追加一行）', () => {
+  it('版本推进：schema_version 最大数值版本 = 8（v6 ⇒ v8，追加两行）', () => {
     const row = db.prepare(
       "SELECT MAX(version) AS v FROM schema_version WHERE typeof(version) = 'integer'",
     ).get() as { v: number };
-    expect(row.v).toBe(7);
+    expect(row.v).toBe(8);
   });
 
   it('幂等：再跑 reconcileSchema ⇒ 不抛、新表仍空、旧行不变、索引进数不变', () => {

@@ -1,0 +1,17 @@
+writeset:
+  - AGENTS.md
+  - .claude/claims/1528.yaml
+  - docs/synova/Synova产品宪章.md
+  - docs/synova/Synova-首个客户主线-总体施工规格与Win-CTO交接-v1.0-2026-11-15.md
+  - docs/synova/coordination/编码指令-ingest-v0-V3-哨兵阈值评估-20261125.md
+  - docs/synova/coordination/编码指令-首片目标结果回验闭环-20261128.md
+  - docs/synova/coordination/只读复核-WorkBuddy现状报告-20261128.md
+  - docs/specs/ontology/本体层规范-v2.11.md
+  - docs/specs/mvp/MVP阶段权威文件-v1.2.md
+  - docs/synova/architecture/SYNOVA-哨兵体系-最终版-v1-20260925.md
+  - docs/authority/DOCS-REGISTRY.yaml
+  - memory/notes/proposed/2026-11-28-1528-threshold-ownership.md
+done:
+  - verify: bash scripts/doc-system/check-doc-truth.sh
+  - verify: bash scripts/doc-system/doc-registry-gate.sh
+note: "#1528 阈值定义/默认先验/客户生效值分层裁定落地（仅文档）：宪章 v8.9 §4.3.2、规格 v1.7 §3.1.1+阶段3+§13镜像覆盖说明、本体规范 v2.11 §11.3/§11.6 产品仓覆盖、MVP v1.2 §3.1①/哨兵体系指针同步、#1520 DEV DOC v2.1（B1/B2 已裁）、首片 DEV DOC v1.6（U12 解除，仍零变更）；不写产品代码、不改运行时、不新增门禁、不自行合并。"
