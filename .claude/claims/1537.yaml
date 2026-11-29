@@ -28,4 +28,4 @@ done:
   - verify: SYNO_CI=1 bash scripts/check-architecture.sh
   - verify: npx tsc --noEmit && bash scripts/check-as-any.sh
   - verify: npx vitest run tests/routes/workspace-goal-creation.integration.test.ts tests/routes/workspace-data.test.ts tests/sentinel/metric-observations*.test.ts
-note: "#1537 首片后端实现：严格按 DEV DOC v1.7 §4–§9；零迁移/零 UI/阈值零变更；不自我合并，停待 CTO 验收与独立复核。"
+note: "#1537 首片后端实现：严格按 DEV DOC v1.7 §4–§9（验收口径以 v1.8 的 B12 修正为准：内部不存在⇒503）；零迁移/零 UI/阈值零变更；不自我合并，停待 CTO 验收与独立复核。"
