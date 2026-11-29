@@ -63,6 +63,7 @@ export function getThresholdPort(): ThresholdPort | null {
 export interface EvolutionThresholdProposalInput {
   orgId: string;
   sentinelId: string;
+  metricKey?: string;
   period: string;
   warning: number;
   critical: number;
@@ -104,7 +105,19 @@ export function getEvolutionThresholdPort(): EvolutionThresholdProposalPort | nu
           message: `哨兵阈值定义不存在: ${sentinelId}`,
         };
       }
-      const metricKey = Object.keys(found.manifest.thresholds)[0];
+      const metricKeys = Object.keys(found.manifest.thresholds);
+      const explicitMetricKey = input.metricKey;
+      if ((typeof explicitMetricKey !== 'string' || explicitMetricKey.trim().length === 0) && metricKeys.length > 1) {
+        return {
+          ok: false,
+          status: 400,
+          code: 'THRESHOLD_METRIC_AMBIGUOUS',
+          message: `哨兵 ${sentinelId} 有多个阈值指标，必须显式指定 metricKey`,
+        };
+      }
+      const metricKey = typeof explicitMetricKey === 'string' && explicitMetricKey.trim().length > 0
+        ? explicitMetricKey
+        : metricKeys[0];
       if (!metricKey) {
         return {
           ok: false,

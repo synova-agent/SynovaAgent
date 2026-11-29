@@ -377,6 +377,11 @@ export class OrgAdapter {
             log.warn({ orgId, sentinelId, code: resolution.code, degraded: true }, 'GA 校准无法读取④当期阈值');
             continue;
           }
+          if (resolution.value.resolved.length > 1) {
+            errors.push('THRESHOLD_METRIC_AMBIGUOUS');
+            log.warn({ orgId, sentinelId, metricKeys: resolution.value.resolved.map(item => item.metricKey), degraded: true }, 'GA 校准跳过 — 多指标哨兵阈值基线歧义');
+            continue;
+          }
           const baseline = resolution.value.resolved[0];
           if (!baseline || !Number.isFinite(baseline.warning) || !Number.isFinite(baseline.critical)) {
             errors.push('THRESHOLD_BASELINE_NOT_FOUND');

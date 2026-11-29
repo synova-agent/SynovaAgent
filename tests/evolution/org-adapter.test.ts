@@ -51,6 +51,7 @@ function makeThresholdPort(options: {
   warning?: number;
   critical?: number;
   proposals?: Array<{ sentinelId: string; createdAt: string }>;
+  metrics?: Array<{ metricKey: string; warning: number; critical: number }>;
 } = {}) {
   const createProposal = vi.fn(async (_input: Record<string, unknown>) => ({
     ok: true as const,
@@ -59,7 +60,7 @@ function makeThresholdPort(options: {
   const resolve = vi.fn(async (_input: { orgId: string; sentinelId: string; period: string }) => ({
     ok: true as const,
     value: {
-      resolved: [{
+      resolved: options.metrics ?? [{
         metricKey: 'F1',
         warning: options.warning ?? 0.4,
         critical: options.critical ?? 1,
@@ -241,6 +242,33 @@ describe('OrgAdapter', () => {
       });
       expect(port.createProposal.mock.calls[0][0]).toMatchObject({ warning: 0.6, critical: 2 });
       expect(memStore.recall('test-org', 'threshold_F1')).toBeNull();
+    });
+
+    it('多指标 resolved 基线 ⇒ THRESHOLD_METRIC_AMBIGUOUS，跳过且零 proposal', async () => {
+      const memStore = makeMemoryStore(Array.from({ length: 3 }, (_, i) => ({
+        key: `c_ambiguous_${i}`,
+        value: JSON.stringify({ reason: `现金流不符#${i}`, actionId: `a${i}`, sentinelId: 'cash-runway' }),
+        tags: ['user_correction', 'correction', 'reject', 'cash-runway'],
+        type: 'enterprise_fact',
+      })));
+      const port = makeThresholdPort({
+        metrics: [
+          { metricKey: 'cash_runway_months', warning: 12, critical: 6 },
+          { metricKey: 'receivable_overdue', warning: 0.15, critical: 0.3 },
+        ],
+      });
+      const adapter = new OrgAdapter({
+        graphStore: makeGraphStore(),
+        memoryStore: memStore,
+        thresholdPort: port,
+        minCorrectionsForThresholdAdjustment: 3,
+      });
+
+      const result = await adapter.afterDiagnosis('test-org');
+
+      expect(result.thresholdsAdjusted).toEqual([]);
+      expect(result.errors).toContain('THRESHOLD_METRIC_AMBIGUOUS');
+      expect(port.createProposal).not.toHaveBeenCalled();
     });
 
     it('端口缺失 → thresholdsAdjusted=[] + degraded + 错误码，零 threshold_* 写', async () => {
