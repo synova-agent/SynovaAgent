@@ -407,7 +407,7 @@ export async function defaultNavigationHandler(scale: ScaleName): Promise<LoopEx
  *
  * @param scale — 循环尺度 (fast/medium/slow)
  * @returns LoopExecutionResult — 含真实 applied/skipped 计数
- * @degraded — 无聚合信号 / 信号未达触发阈值 / 回写部分失败 / collector 不可用
+ * @degraded — 无聚合信号 / 信号未达触发阈值 / 提案生成失败 / collector 不可用
  */
 export async function defaultEvolutionHandler(scale: ScaleName): Promise<LoopExecutionResult> {
   try {
@@ -433,31 +433,31 @@ export async function defaultEvolutionHandler(scale: ScaleName): Promise<LoopExe
       };
     }
 
-    // 3. 回写进化动作 (D273 applyEvolutionActions)
+    // 3. 进化动作生成人工批准提案 (D273 applyEvolutionActions)
     const result = await applyEvolutionActions(actions);
     const detail = `进化循环 [${scale}]: 聚合信号 ${signals.length} 条 → 进化动作 ${actions.length} 个（applied=${result.applied}, skipped=${result.skipped}）`;
 
     if (result.errors.length > 0) {
-      log.warn({ scale, applied: result.applied, skipped: result.skipped, errors: result.errors.length }, '进化动作回写部分失败 — 降级');
+      log.warn({ scale, applied: result.applied, skipped: result.skipped, errors: result.errors.length }, '进化动作提案生成失败 — 降级');
       return {
         success: false,
         output: detail,
-        error: `回写失败 ${result.errors.length} 项: ${result.errors[0]}`,
+        error: `提案生成失败 ${result.errors.length} 项: ${result.errors[0]}`,
         degraded: true,
       };
     }
 
     if (result.applied === 0) {
-      log.info({ scale, skipped: result.skipped }, '回写全部 pending — 进化循环降级（等待累计确认）');
+      log.info({ scale, skipped: result.skipped }, '无提案生成 — 进化循环降级');
       return {
         success: false,
-        output: `${detail}（全部 pending，未实际调整，等待累计确认 ≥${result.skipped + 1} 次）`,
+        output: `${detail}（无提案生成，pending=0）`,
         degraded: true,
       };
     }
 
     log.info({ scale, applied: result.applied, skipped: result.skipped }, '进化循环执行完成');
-    return { success: true, output: detail, degraded: false };
+    return { success: true, output: `${detail}（已生成人工批准提案，待审批）`, degraded: false };
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
     log.warn({ err: msg, scale }, '进化循环处理失败 — 降级');

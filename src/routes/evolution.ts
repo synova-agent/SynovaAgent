@@ -198,7 +198,7 @@ router.post('/api/evolution/proposals/:id/reject', async (req: Request, res: Res
 
 /**
  * 手动触发行业阈值聚合。
- * 只返回只读分析和内存中的 EvolutionProposal 建议，不写内容文件或持久存储。
+ * 持久化 EvolutionProposal 供查询和人工审批，但不写阈值内容文件。
  */
 router.post('/api/evolution/aggregate/:industry', async (req: Request, res: Response) => {
   if (!requireEvolutionRbac(req, res)) return;   // D1196/P0-2: 未认证 ⇒ 403 RBAC_DENIED
@@ -213,17 +213,18 @@ router.post('/api/evolution/aggregate/:industry', async (req: Request, res: Resp
       return;
     }
 
+    const memoryStore = await loadMemoryStore();
     const baseline = await aggregateIndustryBaseline(
       industry,
       l3,
     );
 
-    // 建议仅在本响应内返回；批准前不写持久存储。
     let proposal = null;
     if (baseline.thresholdSuggestions.length > 0) {
       proposal = await generateThresholdProposal(
         industry,
         baseline.thresholdSuggestions,
+        memoryStore as unknown as import('@synova/evolution').AgentMemoryStoreLike,
       );
     }
 

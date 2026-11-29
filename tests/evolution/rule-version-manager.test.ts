@@ -55,7 +55,7 @@ describe('RuleVersionManager', () => {
       expect(typeof id).toBe('string');
     });
 
-    it('有阈值调整 → 快照包含它们', async () => {
+    it('有阈值调整 → 快照包含它们（fixture 构造生产不可达状态）', async () => {
       const mem = makeMemoryStore();
       mem.remember({
         orgId: 'global', key: 'threshold_F1',
@@ -97,7 +97,7 @@ describe('RuleVersionManager', () => {
       expect(result.degraded).toBe(true);
     });
 
-    it('创建然后回滚 → 阈值经端口生成 proposal，不写 threshold_* 记忆', async () => {
+    it('创建然后回滚（fixture 构造生产不可达状态）→ 阈值经端口生成 proposal，不写 threshold_* 记忆', async () => {
       const mem = makeMemoryStore();
 
       mem.remember({

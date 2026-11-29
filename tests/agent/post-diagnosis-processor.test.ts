@@ -167,6 +167,19 @@ describe('getEvolutionThresholdPort — metricKey 选择', () => {
       metricKey: 'score',
     }));
   });
+
+  it('显式 metricKey 不属于 manifest ⇒ 404 THRESHOLD_METRIC_NOT_FOUND，零 proposal', async () => {
+    const { port, createProposal } = wireEvolutionPort();
+
+    const result = await port.createProposal(evolutionInput('cash-runway', 'not-a-metric'));
+
+    expect(result).toMatchObject({
+      ok: false,
+      status: 404,
+      code: 'THRESHOLD_METRIC_NOT_FOUND',
+    });
+    expect(createProposal).not.toHaveBeenCalled();
+  });
 });
 
 describe('runPostDiagnosisProcessing — L2 诊断后处理', () => {

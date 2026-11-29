@@ -149,16 +149,17 @@ export async function aggregateIndustryBaseline(
 }
 
 /**
- * 返回行业阈值建议；历史 persist:true 只记录显式禁用信号，不写内容文件。
+ * 返回行业阈值建议；所有调用均不写内容文件，并记录禁用信号。
  */
 export function writeIndustryThresholds(
   industry: string,
   baseline: IndustryBaseline,
   options: { persist?: boolean } = {},
 ): IndustryBaseline['thresholdSuggestions'] {
-  if (options.persist === true) {
-    log.warn({ industry, code: 'CONTENT_WRITE_DISABLED' }, '行业阈值内容写入已禁用 — 仅返回建议');
-  }
+  log.warn(
+    { industry, code: 'CONTENT_WRITE_DISABLED', persistRequested: options.persist === true },
+    '行业阈值内容写入已禁用 — 空调用仅返回建议',
+  );
   return baseline.thresholdSuggestions;
 }
 
@@ -261,7 +262,7 @@ function generateProposalId(): string {
  *
  * @param industry 关联行业
  * @param suggestions 阈值调整建议列表
- * @param memoryStore 可选 — 用于评估影响范围
+ * @param memoryStore 可选 — 用于持久化提案，供查询与人工审批
  * @returns 提案
  */
 export async function generateThresholdProposal(

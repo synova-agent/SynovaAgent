@@ -176,6 +176,7 @@ describe('#1530 T3 停运行期阈值内容回写', () => {
     expect(loop.success).toBe(true);
     expect(loop.degraded).toBe(false);
     expect(loop.output).toContain('applied=1');
+    expect(loop.output).toContain('已生成人工批准提案，待审批');
     expect(scalarCount('SELECT COUNT(*) AS count FROM threshold_values')).toBe(1);
   });
 
@@ -229,6 +230,20 @@ describe('#1530 T3 停运行期阈值内容回写', () => {
     expect(scalarCount('SELECT COUNT(*) AS count FROM threshold_values')).toBe(0);
   });
 
+  it('显式 metricKey 不属于 manifest ⇒ THRESHOLD_METRIC_NOT_FOUND，零 proposal 且内容不变', async () => {
+    const action = thresholdAction();
+    action.parameter.metricKey = 'not-a-metric';
+    const beforeHash = sha256(readFileSync(TEST_PATH));
+
+    const result = await applyEvolutionActions([action]);
+
+    expect(result.applied).toBe(0);
+    expect(result.skipped).toBe(1);
+    expect(result.errors).toContain('THRESHOLD_METRIC_NOT_FOUND');
+    expect(scalarCount('SELECT COUNT(*) AS count FROM threshold_values')).toBe(0);
+    expect(sha256(readFileSync(TEST_PATH))).toBe(beforeHash);
+  });
+
   it('重复动作使用归一幂等键，只保留一条 proposal', async () => {
     const first = await applyEvolutionActions([thresholdAction()]);
     const second = await applyEvolutionActions([thresholdAction()]);
@@ -266,7 +281,7 @@ describe('#1530 T3 停运行期阈值内容回写', () => {
     expect(sha256(readFileSync(TEST_PATH))).toBe(beforeHash);
   });
 
-  it('A11: 真聚合路由只返回建议，contentWrite=disabled，零内容/持久提案写入', async () => {
+  it('A11: 真聚合路由持久化提案，GET 可读且 approve=200，内容文件不变', async () => {
     setGlobalSentinelRunner(new SentinelRunner({} as CronScheduler, db));
     const memory = getAgentMemoryStore(db);
     for (let i = 0; i < 5; i++) {
@@ -281,7 +296,8 @@ describe('#1530 T3 停运行期阈值内容回写', () => {
         expiresAt: null,
       });
     }
-    const beforeHash = sha256(readFileSync(TEST_PATH));
+    const beforeBytes = readFileSync(TEST_PATH);
+    const beforeHash = sha256(beforeBytes);
     const persistentProposalsBefore = scalarCount("SELECT COUNT(*) AS count FROM agent_memory WHERE key LIKE 'proposal_%'");
     const thresholdRowsBefore = scalarCount('SELECT COUNT(*) AS count FROM threshold_values');
     const app = express();
@@ -299,17 +315,36 @@ describe('#1530 T3 停运行期阈值内容回写', () => {
         ok: boolean;
         contentWrite: string;
         baseline: { suggestions: number };
-        proposal: { status: string } | null;
+        proposal: { id: string; status: string } | null;
       };
       expect(response.status).toBe(200);
       expect(body.ok).toBe(true);
       expect(body.contentWrite).toBe('disabled');
       expect(body.baseline.suggestions).toBe(1);
       expect(body.proposal?.status).toBe('pending');
-      expect(sha256(readFileSync(TEST_PATH))).toBe(beforeHash);
       expect(scalarCount("SELECT COUNT(*) AS count FROM agent_memory WHERE key LIKE 'proposal_%'"))
-        .toBe(persistentProposalsBefore);
+        .toBe(persistentProposalsBefore + 1);
       expect(scalarCount('SELECT COUNT(*) AS count FROM threshold_values')).toBe(thresholdRowsBefore);
+
+      const proposalId = body.proposal?.id;
+      if (!proposalId) throw new Error('聚合响应缺少 proposal.id');
+      const listResponse = await fetch(`${baseUrl}/api/evolution/proposals?status=pending`);
+      const listBody = await listResponse.json() as { ok: boolean; proposals: Array<{ id: string; status: string }> };
+      expect(listResponse.status).toBe(200);
+      expect(listBody.ok).toBe(true);
+      expect(listBody.proposals).toContainEqual(expect.objectContaining({ id: proposalId, status: 'pending' }));
+
+      const approveResponse = await fetch(`${baseUrl}/api/evolution/proposals/${encodeURIComponent(proposalId)}/approve`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: '{}',
+      });
+      const approveBody = await approveResponse.json() as { ok: boolean; proposal: { id: string; status: string } };
+      expect(approveResponse.status).toBe(200);
+      expect(approveBody.ok).toBe(true);
+      expect(approveBody.proposal).toMatchObject({ id: proposalId, status: 'approved' });
+      expect(sha256(readFileSync(TEST_PATH))).toBe(beforeHash);
+      expect(readFileSync(TEST_PATH).equals(beforeBytes)).toBe(true);
       expect(existsSync(TEST_PATH)).toBe(true);
     } finally {
       await closeServer(server);

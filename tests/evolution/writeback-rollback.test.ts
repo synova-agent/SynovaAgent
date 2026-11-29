@@ -45,7 +45,7 @@ function makeThresholdPort() {
 }
 
 describe('K6-E9 回写 × 快照回滚（RuleVersionManager 协同）', () => {
-  it('回写批次可回滚：快照 → applied 落盘 → rollbackTo ⇒ 恢复快照时点阈值', async () => {
+  it('回写批次可回滚（fixture 构造生产不可达状态）：快照 → applied 落盘 → rollbackTo ⇒ 恢复快照时点阈值', async () => {
     const store = makeStore();
     const port = makeThresholdPort();
     const rvm = new RuleVersionManager(store, port);

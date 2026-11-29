@@ -513,10 +513,19 @@ async function applyThresholdAdjust(action: EvolutionAction, result: ApplyAction
     return;
   }
 
-  const industries = readdirSync(EXTENSIONS_DIR, { withFileTypes: true }).filter((d) => d.isDirectory());
+  const industries = readdirSync(EXTENSIONS_DIR, { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .sort((a, b) => a.name.localeCompare(b.name));
   const definition = loadSentinels().sentinels.find(item => item.manifest.name === sentinelKey);
   const metricKeys = Object.keys(definition?.manifest.thresholds ?? {});
   const explicitMetricKey = action.parameter.metricKey;
+  if (typeof explicitMetricKey === 'string' && explicitMetricKey.trim().length > 0
+    && !metricKeys.includes(explicitMetricKey)) {
+    result.errors.push('THRESHOLD_METRIC_NOT_FOUND');
+    result.skipped++;
+    log.warn({ orgId, sentinelKey, metricKey: explicitMetricKey, metricKeys, degraded: true }, 'GA 阈值调整跳过 — 显式 metricKey 不属于哨兵阈值定义');
+    return;
+  }
   if ((typeof explicitMetricKey !== 'string' || explicitMetricKey.trim().length === 0) && metricKeys.length > 1) {
     result.errors.push('THRESHOLD_METRIC_AMBIGUOUS');
     result.skipped++;

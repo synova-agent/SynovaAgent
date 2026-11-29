@@ -107,6 +107,15 @@ export function getEvolutionThresholdPort(): EvolutionThresholdProposalPort | nu
       }
       const metricKeys = Object.keys(found.manifest.thresholds);
       const explicitMetricKey = input.metricKey;
+      if (typeof explicitMetricKey === 'string' && explicitMetricKey.trim().length > 0
+        && !metricKeys.includes(explicitMetricKey)) {
+        return {
+          ok: false,
+          status: 404,
+          code: 'THRESHOLD_METRIC_NOT_FOUND',
+          message: `哨兵 ${sentinelId} 不存在阈值指标: ${explicitMetricKey}`,
+        };
+      }
       if ((typeof explicitMetricKey !== 'string' || explicitMetricKey.trim().length === 0) && metricKeys.length > 1) {
         return {
           ok: false,

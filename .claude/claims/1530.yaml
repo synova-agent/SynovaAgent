@@ -33,4 +33,4 @@ done:
   - verify: SYNO_CI=1 bash scripts/check-architecture.sh
   - verify: bash scripts/check-as-any.sh
   - verify: git status --porcelain -- extensions/ cycles/
-note: "#1530 T3：停运行期内容回写；阈值调整只生成人工批准proposal；base=872f9c58a4e2814c33b186a101179d8e81219aff；授权与停点见Issue评论15509、15511、15513、15517、15532、15551。"
+note: "#1530 T3：停运行期内容回写；阈值调整只生成人工批准proposal；base=872f9c58a4e2814c33b186a101179d8e81219aff；授权与停点见Issue评论15509、15511、15513、15517、15532、15551及PR评论15558、15576。"
