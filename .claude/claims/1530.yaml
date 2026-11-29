@@ -1,36 +1,8 @@
 writeset:
   - .claude/claims/1530.yaml
-  - src/loops/middle-evolution-engine.ts
-  - src/agent/post-diagnosis-processor.ts
-  - src/agent/loop-handlers.ts
-  - src/agent/threshold-service.ts
-  - packages/evolution/src/org-adapter.ts
-  - packages/evolution/src/rule-version-manager.ts
-  - packages/evolution/src/global-analyzer.ts
-  - src/routes/evolution.ts
-  - tests/loops/threshold-no-runtime-writeback.test.ts
-  - tests/loops/probes/batch0a-probes.ts
-  - tests/agent/post-diagnosis-processor.test.ts
-  - tests/loops/ga-correction-feedback.test.ts
-  - tests/loops/ga-calibration-evolution.test.ts
-  - tests/security/file-guard-wiring.test.ts
-  - tests/growth/evolution-writeback.test.ts
-  - tests/growth/evolution-writeback-runtime.integration.test.ts
-  - tests/evolution/global-analyzer.test.ts
-  - tests/evolution/rule-version-manager.test.ts
-  - tests/evolution/writeback-rollback.test.ts
-  - tests/evolution/org-adapter.test.ts
-  - tests/acceptance/mvp1-m9-one-pass.test.ts
-  - tests/routes/thresholds.integration.test.ts
-  - tests/routes/llm-config.test.ts
+  - docs/authority/DOCS-REGISTRY.yaml
+  - docs/synova/coordination/编码指令-1530-阈值运行时实现-20261128.md
 done:
-  - verify: npx vitest run tests/loops/threshold-no-runtime-writeback.test.ts tests/loops/ga-correction-feedback.test.ts tests/loops/ga-calibration-evolution.test.ts tests/security/file-guard-wiring.test.ts tests/evolution/global-analyzer.test.ts
-  - verify: npx vitest run tests/growth/evolution-writeback.test.ts tests/growth/evolution-writeback-runtime.integration.test.ts
-  - verify: npx vitest run tests/acceptance/mvp1-m9-one-pass.test.ts
-  - verify: npx vitest run tests/contract/time-injection.test.ts tests/contract/clock-injection.test.ts
-  - verify: npx vitest run tests/sentinel/threshold-injection.test.ts tests/sentinel/sentinel-threshold-wiring.test.ts tests/extensions/threshold-single-source.test.ts
-  - verify: npx tsc --noEmit
-  - verify: SYNO_CI=1 bash scripts/check-architecture.sh
-  - verify: bash scripts/check-as-any.sh
-  - verify: git status --porcelain -- extensions/ cycles/
-note: "#1530 T3：停运行期内容回写；阈值调整只生成人工批准proposal；base=872f9c58a4e2814c33b186a101179d8e81219aff；授权与停点见Issue评论15509、15511、15513、15517、15532、15551及PR评论15558、15576。"
+  - verify: bash scripts/doc-system/check-doc-truth.sh
+  - verify: bash scripts/doc-system/doc-registry-gate.sh
+note: "#1530 DEV DOC v1.4 收口：§5.7 改写为 T3 终态（取消自动调整、proposal 持久化、审批租户 fail-closed）、§8 登记 U10–U17、§9/§10 记录三轮复核与 T1–T3 合并；仅文档。"
