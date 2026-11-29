@@ -3,10 +3,10 @@
  *
  * 卡面 Q3「结果」：applied > 0 ＋ **快照可回滚** ＋ 审计可对账。
  * 覆盖：E9 回写链与 RuleVersionManager 快照/回滚的协同 ——
- *   批次前建快照 → 回写落盘 → rollbackTo ⇒ 旧阈值状态被恢复（remember 反写）。
+ *   批次前建快照 → 回写落盘 → rollbackTo ⇒ 旧阈值经端口生成待批准 proposal。
  * 铁律 48：全部 expect 断言。
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import type { AgentMemoryStoreLike, EvolutionProposal, TypedChange } from '@synova/evolution';
 import { RuleVersionManager } from '@synova/evolution';
 import { applyTypedWritebacks } from '../../src/loops/middle-evolution-engine';
@@ -36,10 +36,19 @@ function makeStore(): AgentMemoryStoreLike & { entries: RecordedEntry[] } {
   };
 }
 
+function makeThresholdPort() {
+  const createProposal = vi.fn(async (_input: Record<string, unknown>) => ({
+    ok: true as const,
+    value: { proposalId: createProposal.mock.calls.length, idempotent: false },
+  }));
+  return { createProposal };
+}
+
 describe('K6-E9 回写 × 快照回滚（RuleVersionManager 协同）', () => {
   it('回写批次可回滚：快照 → applied 落盘 → rollbackTo ⇒ 恢复快照时点阈值', async () => {
     const store = makeStore();
-    const rvm = new RuleVersionManager(store);
+    const port = makeThresholdPort();
+    const rvm = new RuleVersionManager(store, port);
 
     // 快照前：既有一条阈值调整（将被快照捕获为快照时点状态）
     store.remember({
@@ -85,16 +94,20 @@ describe('K6-E9 回写 × 快照回滚（RuleVersionManager 协同）', () => {
     expect(p.appliedSnapshotId).toBeTruthy();
     expect(p.status).toBe('applied');
 
-    // 回滚：恢复到快照时点 ⇒ 旧阈值被反写（thresholdsRestored ≥ 1，无 degraded）
+    // 回滚：快照时点阈值成为待批准 proposal，不写 threshold_* 记忆。
     const rollback = await rvm.rollbackTo(snapshotId as string);
     expect(rollback.degraded).toBe(false);
     expect(rollback.errors).toEqual([]);
-    expect(rollback.thresholdsRestored).toBeGreaterThanOrEqual(1);
-    // 反写条目带上恢复语义（可对账）
-    const restoredEntries = store.entries.filter(
-      (e) => e.tags.includes('threshold_adjustment') && e.tags.includes('rollback'),
-    );
-    expect(restoredEntries.length).toBeGreaterThanOrEqual(1);
+    expect(rollback.thresholdsRestored).toBe(1);
+    expect(port.createProposal).toHaveBeenCalledTimes(1);
+    expect(port.createProposal.mock.calls[0][0]).toMatchObject({
+      orgId: 'global',
+      sentinelId: 'F1_KZ',
+      sourceType: 'manual_approved',
+      sourceId: `rollback:${snapshotId}:F1_KZ`,
+    });
+    expect(String(port.createProposal.mock.calls[0][0].reason)).toContain('periodSource=clock');
+    expect(store.recall('global', 'threshold_F1_KZ')).toBeNull();
   });
 
   it('审计可对账：每条 applied 有 evolution_writeback 审计条目（含 kind/appliedBy/approvedRef）', async () => {

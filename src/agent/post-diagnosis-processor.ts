@@ -8,8 +8,75 @@
  */
 // @state: real
 import { createLogger } from '@synova/logger';
+import { loadSentinels } from '../sentinel/sentinel-loader';
+import {
+  getThresholdPort,
+  type Actor,
+  type PortResult,
+} from './threshold-service';
 
 const log = createLogger('agent/post-diagnosis-processor');
+
+export interface EvolutionThresholdProposalInput {
+  orgId: string;
+  sentinelId: string;
+  period: string;
+  warning: number;
+  critical: number;
+  sourceType: 'manual_approved';
+  sourceId: string;
+  reason: string;
+  actor: Actor;
+  idempotencyKey: string;
+}
+
+export interface EvolutionThresholdProposalPort {
+  createProposal(
+    input: EvolutionThresholdProposalInput,
+  ): Promise<PortResult<{ proposalId: number; idempotent: boolean }>>;
+}
+
+/**
+ * @input 已注册的 T2 阈值端口与演化动作中的阈值提案字段。
+ * @output 带哨兵定义补全的演化专用端口；未注册时返回 null。
+ * @degraded 定义或指标不存在时返回 404，不写存储。
+ * @authority 仅适配并调用既有 T2 端口，不持 DB、不新增写入口。
+ * @not-here 不批准提案、不写内容文件、不处理 HTTP/RBAC。
+ * @error 哨兵加载异常经 Promise 拒绝交由调用方显式记录。
+ */
+export function getEvolutionThresholdPort(): EvolutionThresholdProposalPort | null {
+  const port = getThresholdPort();
+  if (!port) return null;
+  return {
+    async createProposal(input) {
+      const sentinelId = input.sentinelId.replace(/^sentinel-/, '');
+      const found = loadSentinels().sentinels.find(item => item.manifest.name === sentinelId);
+      if (!found) {
+        return {
+          ok: false,
+          status: 404,
+          code: 'THRESHOLD_DEFINITION_NOT_FOUND',
+          message: `哨兵阈值定义不存在: ${sentinelId}`,
+        };
+      }
+      const metricKey = Object.keys(found.manifest.thresholds)[0];
+      if (!metricKey) {
+        return {
+          ok: false,
+          status: 404,
+          code: 'THRESHOLD_METRIC_NOT_FOUND',
+          message: `哨兵阈值指标不存在: ${sentinelId}`,
+        };
+      }
+      return port.createProposal({
+        ...input,
+        sentinelId,
+        metricKey,
+        defVersion: found.manifest.version,
+      });
+    },
+  };
+}
 
 // ═══ L4 接口镜像 (铁律 39) ═══
 // L2 声明所需 L4 接口子集，不直接 import L4 类型定义。
@@ -249,10 +316,13 @@ export async function runPostDiagnosisProcessing(
     const { getDatabase } = await import('../init/engine-context');
     const db = getDatabase();
     const memoryStore = getAgentMemoryStore(db);
+    const { getGlobalSentinelRunner } = await import('../sentinel/runner');
+    const l3 = getGlobalSentinelRunner()?.getL0API() ?? null;
     const adapter = new OrgAdapter({
       graphStore: graphStore as import('@synova/evolution').GraphStoreLike,
       memoryStore: memoryStore as unknown as import('@synova/evolution').AgentMemoryStoreLike,
-      l3: null, // L3WriteAPI 将在 Phase P1-1 注入
+      l3,
+      thresholdPort: getEvolutionThresholdPort(),
     });
     const adaptResult = await adapter.afterDiagnosis(teamId);
     if (adaptResult.degraded) {

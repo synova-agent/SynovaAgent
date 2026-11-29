@@ -14,6 +14,7 @@
 import { Router, type Request, type Response } from 'express';
 import { createLogger } from '@synova/logger';
 import { type RbacContext } from '../middleware/rbac';
+import { getEvolutionThresholdPort } from '../agent/post-diagnosis-processor';
 
 const log = createLogger('routes/evolution');
 // ═══════════════════════════════════════════════════════════════
@@ -137,6 +138,7 @@ router.post('/api/evolution/proposals/:id/approve', async (req: Request, res: Re
 
     const rvm = new RuleVersionManager(
       memoryStore as unknown as import('@synova/evolution').AgentMemoryStoreLike,
+      getEvolutionThresholdPort(),
     );
 
     const orgPool = req.body?.orgPool as string[] | undefined;
@@ -196,8 +198,7 @@ router.post('/api/evolution/proposals/:id/reject', async (req: Request, res: Res
 
 /**
  * 手动触发行业阈值聚合。
- * 聚合结果自动写入 extensions/industries/{name}/thresholds.json，
- * 同时生成 EvolutionProposal 供 GA 审批。
+ * 只返回只读分析和内存中的 EvolutionProposal 建议，不写内容文件或持久存储。
  */
 router.post('/api/evolution/aggregate/:industry', async (req: Request, res: Response) => {
   if (!requireEvolutionRbac(req, res)) return;   // D1196/P0-2: 未认证 ⇒ 403 RBAC_DENIED
@@ -212,19 +213,17 @@ router.post('/api/evolution/aggregate/:industry', async (req: Request, res: Resp
       return;
     }
 
-    const memoryStore = await loadMemoryStore();
     const baseline = await aggregateIndustryBaseline(
       industry,
       l3,
     );
 
-    // 如果有阈值建议，生成提案
+    // 建议仅在本响应内返回；批准前不写持久存储。
     let proposal = null;
     if (baseline.thresholdSuggestions.length > 0) {
       proposal = await generateThresholdProposal(
         industry,
         baseline.thresholdSuggestions,
-        memoryStore as unknown as import('@synova/evolution').AgentMemoryStoreLike,
       );
     }
 
@@ -236,6 +235,7 @@ router.post('/api/evolution/aggregate/:industry', async (req: Request, res: Resp
         suggestions: baseline.thresholdSuggestions.length,
       },
       proposal,
+      contentWrite: 'disabled',
     });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);

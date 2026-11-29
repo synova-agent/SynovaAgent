@@ -1,24 +1,30 @@
 writeset:
   - .claude/claims/1530.yaml
-  - src/sentinel/threshold-parameter-writer.ts
-  - src/agent/threshold-service.ts
-  - src/deploy/threshold-port.ts
-  - src/routes/thresholds.ts
-  - src/l4/threshold-parameter-store.ts
-  - src/sentinel/sentinel-loader.ts
-  - src/sentinel/runner.ts
-  - src/deploy/bootstrap.ts
-  - src/server.ts
-  - src/sentinel/threshold-port-bridge.ts
-  - tests/routes/thresholds.integration.test.ts
-  - tests/sentinel/threshold-failclosed.test.ts
-  - tests/deploy/content-reload.test.ts
+  - src/loops/middle-evolution-engine.ts
+  - src/agent/post-diagnosis-processor.ts
+  - packages/evolution/src/org-adapter.ts
+  - packages/evolution/src/rule-version-manager.ts
+  - packages/evolution/src/global-analyzer.ts
+  - src/routes/evolution.ts
+  - tests/loops/threshold-no-runtime-writeback.test.ts
+  - tests/loops/ga-correction-feedback.test.ts
+  - tests/loops/ga-calibration-evolution.test.ts
+  - tests/security/file-guard-wiring.test.ts
+  - tests/growth/evolution-writeback.test.ts
+  - tests/growth/evolution-writeback-runtime.integration.test.ts
+  - tests/evolution/global-analyzer.test.ts
+  - tests/evolution/rule-version-manager.test.ts
+  - tests/evolution/writeback-rollback.test.ts
+  - tests/evolution/org-adapter.test.ts
+  - tests/acceptance/mvp1-m9-one-pass.test.ts
 done:
-  - verify: npx vitest run tests/routes/thresholds.integration.test.ts tests/sentinel/threshold-failclosed.test.ts
-  - verify: npx vitest run tests/l4/threshold-parameter-store.test.ts tests/sentinel/threshold-resolver.test.ts
-  - verify: npx vitest run tests/sentinel/threshold-injection.test.ts tests/extensions/threshold-single-source.test.ts
+  - verify: npx vitest run tests/loops/threshold-no-runtime-writeback.test.ts tests/loops/ga-correction-feedback.test.ts tests/loops/ga-calibration-evolution.test.ts tests/security/file-guard-wiring.test.ts tests/evolution/global-analyzer.test.ts
+  - verify: npx vitest run tests/growth/evolution-writeback.test.ts tests/growth/evolution-writeback-runtime.integration.test.ts
+  - verify: npx vitest run tests/acceptance/mvp1-m9-one-pass.test.ts
   - verify: npx vitest run tests/contract/time-injection.test.ts tests/contract/clock-injection.test.ts
+  - verify: npx vitest run tests/sentinel/threshold-injection.test.ts tests/sentinel/sentinel-threshold-wiring.test.ts tests/extensions/threshold-single-source.test.ts
   - verify: npx tsc --noEmit
   - verify: SYNO_CI=1 bash scripts/check-architecture.sh
   - verify: bash scripts/check-as-any.sh
-note: "#1530 T2：③唯一④写入口、store写/有效集合读、L2端口与真JWT/RBAC六端点、period注入及wrapper fail-closed；base=9fff670da83bbdc59517c0f2c3ca6bdec7e69091；严格停点见Issue评论15463/15469。"
+  - verify: git status --porcelain -- extensions/ cycles/
+note: "#1530 T3：停运行期内容回写；GA调整/校准/回滚/放量经T2端口写proposal；base=872f9c58a4e2814c33b186a101179d8e81219aff；严格停点见Issue评论15509。"

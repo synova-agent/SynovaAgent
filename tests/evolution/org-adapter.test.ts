@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { OrgAdapter } from '@synova/evolution';
 
 /**
@@ -45,6 +45,14 @@ function makeGraphStore() {
     queryNodes: () => [],
     getNode: (id: string) => nodes.get(id) || null,
   };
+}
+
+function makeThresholdPort() {
+  const createProposal = vi.fn(async (_input: Record<string, unknown>) => ({
+    ok: true as const,
+    value: { proposalId: 1, idempotent: false },
+  }));
+  return { createProposal };
 }
 
 describe('OrgAdapter', () => {
@@ -127,7 +135,7 @@ describe('OrgAdapter', () => {
       expect(result.thresholdsAdjusted).toEqual([]);
     });
 
-    it('同一哨兵纠错≥3次 → 触发阈值上调20%', async () => {
+    it('同一哨兵纠错≥3次 → 经端口创建校准 proposal，不写 threshold_* 记忆', async () => {
       const entries = [];
       for (let i = 0; i < 3; i++) {
         entries.push({
@@ -138,17 +146,45 @@ describe('OrgAdapter', () => {
         });
       }
       const memStore = makeMemoryStore(entries);
+      const port = makeThresholdPort();
       const adapter = new OrgAdapter({
         graphStore: makeGraphStore(),
         memoryStore: memStore,
+        thresholdPort: port,
         minCorrectionsForThresholdAdjustment: 3,
         thresholdAdjustmentRatio: 0.2,
       });
       const result = await adapter.afterDiagnosis('test-org');
-      expect(result.thresholdsAdjusted.length).toBe(1);
-      expect(result.thresholdsAdjusted[0].sentinelId).toBe('F1');
-      // 默认 critical 阈值 1.0 → 上调 20% → 0.8
-      expect(result.thresholdsAdjusted[0].new).toBe(0.8);
+      expect(result.thresholdsAdjusted).toEqual([{ sentinelId: 'F1', old: 1, new: 0.8 }]);
+      expect(result.errors).toEqual([]);
+      expect(port.createProposal).toHaveBeenCalledTimes(1);
+      expect(port.createProposal.mock.calls[0][0]).toMatchObject({
+        orgId: 'test-org',
+        sentinelId: 'F1',
+        critical: 0.8,
+        sourceType: 'manual_approved',
+        sourceId: expect.stringMatching(/^org_adapter:F1:/),
+      });
+      expect(String(port.createProposal.mock.calls[0][0].reason)).toContain('periodSource=clock');
+      expect(memStore.recall('test-org', 'threshold_F1')).toBeNull();
+    });
+
+    it('端口缺失 → thresholdsAdjusted=[] + degraded + 错误码，零 threshold_* 写', async () => {
+      const entries = Array.from({ length: 3 }, (_, i) => ({
+        key: `c_no_port_${i}`,
+        value: JSON.stringify({ reason: `现金流不符#${i}`, actionId: `a${i}`, sentinelId: 'F1' }),
+        tags: ['user_correction', 'correction', 'reject', 'F1'],
+        type: 'enterprise_fact',
+      }));
+      const memStore = makeMemoryStore(entries);
+      const adapter = new OrgAdapter({ graphStore: makeGraphStore(), memoryStore: memStore });
+
+      const result = await adapter.afterDiagnosis('test-org');
+
+      expect(result.thresholdsAdjusted).toEqual([]);
+      expect(result.degraded).toBe(true);
+      expect(result.errors).toContain('THRESHOLD_PORT_NOT_WIRED');
+      expect(memStore.recall('test-org', 'threshold_F1')).toBeNull();
     });
   });
 });

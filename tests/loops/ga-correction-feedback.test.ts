@@ -4,14 +4,15 @@
  * L1×3 单元:
  *   1. threshold_adjust 公式正确 (新阈值 = 旧阈值 × (1 + direction × pct/100 × min(n,3)/3))
  *   2. <3 次不触发 (pending)
- *   3. >=3 次触发 + 回写 + 备份旧值
+ *   3. >=3 次触发 + proposal 携带新值 + 内容文件不变
  * L2b×1 集成:
- *   4. processFeedbackSignals → applyEvolutionActions → manifest 值变更
+ *   4. processFeedbackSignals → applyEvolutionActions → 阈值端口收到 proposal
  */
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from "fs";
 import { join } from "path";
 import { applyEvolutionActions, type EvolutionAction } from "../../src/loops/middle-evolution-engine";
+import { setThresholdPort, type ThresholdPort } from "../../src/agent/threshold-service";
 
 // ═══ 夹具 ═══
 
@@ -21,6 +22,15 @@ const TEST_THRESHOLD_DIR = join(PROJECT_ROOT, "extensions", "industries", TEST_I
 const TEST_THRESHOLD_PATH = join(TEST_THRESHOLD_DIR, "thresholds.json");
 
 const TEST_SENTINEL_KEY = "ZZ_TEST_D273";
+
+function wireProposalPort() {
+  const createProposal = vi.fn(async () => ({
+    ok: true as const,
+    value: { proposalId: 1, idempotent: false },
+  }));
+  setThresholdPort({ createProposal } as ThresholdPort);
+  return createProposal;
+}
 
 function setupThresholdFile(overrides?: Record<string, number>): void {
   mkdirSync(TEST_THRESHOLD_DIR, { recursive: true });
@@ -57,6 +67,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanupTestDir();
+  setThresholdPort(null);
 });
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -64,24 +75,31 @@ afterEach(() => {
 // ═════════════════════════════════════════════════════════════════════════════
 
 describe("D273: applyEvolutionActions formula", () => {
-  it("threshold_adjust 公式: warning 1.5 → 1.5 * (1 + 0.05 * 3/3) = 1.575", () => {
+  it("threshold_adjust 公式经 proposal 输出，阈值文件逐字不变", async () => {
     setupThresholdFile();
-    // 制造 2 次历史纠错 + 本次 = 3 次
-    const thresholdPath = TEST_THRESHOLD_PATH;
-    const raw = JSON.parse(readFileSync(thresholdPath, "utf-8"));
+    const raw = JSON.parse(readFileSync(TEST_THRESHOLD_PATH, "utf-8"));
     raw._gaCorrections = [
       { key: TEST_SENTINEL_KEY, direction: "up", applied: false },
       { key: TEST_SENTINEL_KEY, direction: "up", applied: false },
     ];
-    writeFileSync(thresholdPath, JSON.stringify(raw, null, 2), "utf-8");
+    writeFileSync(TEST_THRESHOLD_PATH, JSON.stringify(raw, null, 2), "utf-8");
+    const before = readFileSync(TEST_THRESHOLD_PATH, "utf-8");
+    const createProposal = wireProposalPort();
 
     const result = applyEvolutionActions([makeAction()]);
+    await Promise.resolve();
+
     expect(result.applied).toBe(1);
     expect(result.errors).toHaveLength(0);
-
-    const updated = JSON.parse(readFileSync(thresholdPath, "utf-8"));
-    // 1.5 * (1 + 0.05 * 3/3) ≈ 1.58 (Math.round 舍入)
-    expect(updated.thresholdOverrides[TEST_SENTINEL_KEY].warning).toBeCloseTo(1.58, 1);
+    expect(createProposal).toHaveBeenCalledTimes(1);
+    expect(createProposal.mock.calls[0][0]).toMatchObject({
+      sentinelId: TEST_SENTINEL_KEY,
+      warning: 1.58,
+      sourceType: "manual_approved",
+      sourceId: expect.stringMatching(new RegExp(`^feedback:${TEST_SENTINEL_KEY}:`)),
+    });
+    expect(String(createProposal.mock.calls[0][0].reason)).toContain("periodSource=clock");
+    expect(readFileSync(TEST_THRESHOLD_PATH, "utf-8")).toBe(before);
   });
 });
 
@@ -90,20 +108,23 @@ describe("D273: applyEvolutionActions formula", () => {
 // ═════════════════════════════════════════════════════════════════════════════
 
 describe("D273: min trigger count", () => {
-  it("少于 3 次纠错 → skipped (pending)", () => {
+  it("历史 pending 改为 proposal，不写 _gaCorrections 或阈值文件", async () => {
     setupThresholdFile();
-    // 只有 1 次历史纠错
     const raw = JSON.parse(readFileSync(TEST_THRESHOLD_PATH, "utf-8"));
     raw._gaCorrections = [{ key: TEST_SENTINEL_KEY, direction: "up", applied: false }];
     writeFileSync(TEST_THRESHOLD_PATH, JSON.stringify(raw, null, 2), "utf-8");
+    const before = readFileSync(TEST_THRESHOLD_PATH, "utf-8");
+    const createProposal = wireProposalPort();
 
     const result = applyEvolutionActions([makeAction()]);
-    expect(result.skipped).toBe(1);
-    expect(result.applied).toBe(0);
+    await Promise.resolve();
 
-    // 验证阈值未变
-    const updated = JSON.parse(readFileSync(TEST_THRESHOLD_PATH, "utf-8"));
-    expect(updated.thresholdOverrides[TEST_SENTINEL_KEY].warning).toBe(1.5);
+    expect(result.skipped).toBe(0);
+    expect(result.applied).toBe(1);
+    expect(createProposal).toHaveBeenCalledTimes(1);
+    expect(createProposal.mock.calls[0][0].warning).toBe(1.5);
+    expect(String(createProposal.mock.calls[0][0].reason)).toContain("pending 2/3");
+    expect(readFileSync(TEST_THRESHOLD_PATH, "utf-8")).toBe(before);
   });
 });
 
@@ -112,7 +133,7 @@ describe("D273: min trigger count", () => {
 // ═════════════════════════════════════════════════════════════════════════════
 
 describe("D273: backup and history", () => {
-  it("≥3 次触发后记录 _gaCorrections 含 previousWarning", () => {
+  it("≥3 次触发后 proposal 携带新值，既有历史与内容字节不变", async () => {
     setupThresholdFile();
     const raw = JSON.parse(readFileSync(TEST_THRESHOLD_PATH, "utf-8"));
     raw._gaCorrections = [
@@ -121,15 +142,17 @@ describe("D273: backup and history", () => {
       { key: TEST_SENTINEL_KEY, direction: "up", applied: false },
     ];
     writeFileSync(TEST_THRESHOLD_PATH, JSON.stringify(raw, null, 2), "utf-8");
+    const before = readFileSync(TEST_THRESHOLD_PATH, "utf-8");
+    const createProposal = wireProposalPort();
 
     const result = applyEvolutionActions([makeAction()]);
-    expect(result.applied).toBe(1);
+    await Promise.resolve();
 
-    const updated = JSON.parse(readFileSync(TEST_THRESHOLD_PATH, "utf-8"));
-    const lastCorrection = updated._gaCorrections[updated._gaCorrections.length - 1];
-    expect(lastCorrection.applied).toBe(true);
-    expect(lastCorrection.previousWarning).toBe(1.5);
-    expect(lastCorrection.newWarning).toBeCloseTo(1.58, 1);
+    expect(result.applied).toBe(1);
+    expect(createProposal).toHaveBeenCalledTimes(1);
+    expect(createProposal.mock.calls[0][0].warning).toBe(1.58);
+    expect(createProposal.mock.calls[0][0].critical).toBe(1.16);
+    expect(readFileSync(TEST_THRESHOLD_PATH, "utf-8")).toBe(before);
   });
 });
 

@@ -1,0 +1,217 @@
+import express, { type Request } from 'express';
+import type { Server } from 'http';
+import { createHash } from 'crypto';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type Database from 'better-sqlite3';
+import { applyEvolutionActions, type EvolutionAction } from '../../src/loops/middle-evolution-engine';
+import { createThresholdPort } from '../../src/deploy/threshold-port';
+import { setThresholdPort } from '../../src/agent/threshold-service';
+import { getAgentMemoryStore } from '../../src/l4/agent-memory-store';
+import { closeEngineContext, getDatabase, initEngineContext } from '../../src/init/engine-context';
+import { systemClock } from '../../src/services/clock';
+import evolutionRoutes from '../../src/routes/evolution';
+import { SentinelRunner, setGlobalSentinelRunner } from '../../src/sentinel/runner';
+import type { CronScheduler } from '../../src/cron/scheduler';
+
+const FIXED_NOW = '2026-11-29T00:00:00.000Z';
+const TEST_INDUSTRY = `_test_threshold_t3_${process.pid}`;
+const TEST_DIR = join(process.cwd(), 'extensions', 'industries', TEST_INDUSTRY);
+const TEST_PATH = join(TEST_DIR, 'thresholds.json');
+const savedDbPath = process.env.SYNOVA_DB_PATH;
+
+let tmpDir = '';
+let db: Database.Database;
+
+function sha256(value: Buffer): string {
+  return createHash('sha256').update(value).digest('hex');
+}
+
+function writeFixture(): void {
+  mkdirSync(TEST_DIR, { recursive: true });
+  writeFileSync(TEST_PATH, JSON.stringify({
+    industry: TEST_INDUSTRY,
+    thresholdOverrides: { 'cash-runway': { warning: 12, critical: 6 } },
+    _gaCorrections: [
+      { key: 'cash-runway', direction: 'up', applied: false },
+      { key: 'cash-runway', direction: 'up', applied: false },
+    ],
+  }, null, 2), 'utf-8');
+}
+
+function thresholdAction(): EvolutionAction {
+  return {
+    type: 'threshold_adjust',
+    reason: 'cash-runway 连续误报',
+    parameter: {
+      sentinelKey: 'cash-runway',
+      enterpriseId: 'org-a',
+      adjustPercent: 5,
+      direction: 'up',
+    },
+    confidence: 0.8,
+    triggeredAt: FIXED_NOW,
+  };
+}
+
+function scalarCount(sql: string): number {
+  const row = db.prepare(sql).get() as { count: number };
+  return row.count;
+}
+
+async function listen(app: express.Express): Promise<{ server: Server; baseUrl: string }> {
+  const server = await new Promise<Server>(resolve => {
+    const listening = app.listen(0, '127.0.0.1', () => resolve(listening));
+  });
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('测试服务器未返回端口');
+  return { server, baseUrl: `http://127.0.0.1:${address.port}` };
+}
+
+async function closeServer(server: Server): Promise<void> {
+  server.closeAllConnections();
+  await new Promise<void>(resolve => server.close(() => resolve()));
+}
+
+describe('#1530 T3 停运行期阈值内容回写', () => {
+  beforeAll(() => {
+    tmpDir = mkdtempSync(join(tmpdir(), 'synova-1530-t3-'));
+    process.env.SYNOVA_DB_PATH = join(tmpDir, 'synova.db');
+    initEngineContext();
+    db = getDatabase();
+  });
+
+  beforeEach(() => {
+    getAgentMemoryStore(db);
+    db.prepare('DELETE FROM threshold_values').run();
+    db.prepare('DELETE FROM agent_memory').run();
+    setThresholdPort(createThresholdPort(db, {
+      clock: { now: () => 1_795_881_600_000, nowIso: () => FIXED_NOW },
+    }));
+    vi.spyOn(systemClock, 'nowIso').mockReturnValue(FIXED_NOW);
+    writeFixture();
+  });
+
+  afterEach(() => {
+    setThresholdPort(null);
+    setGlobalSentinelRunner(null);
+    vi.restoreAllMocks();
+    rmSync(TEST_DIR, { recursive: true, force: true });
+  });
+
+  afterAll(() => {
+    closeEngineContext();
+    getAgentMemoryStore(new (require('better-sqlite3'))(':memory:'));
+    rmSync(TEST_DIR, { recursive: true, force: true });
+    rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    if (savedDbPath === undefined) delete process.env.SYNOVA_DB_PATH;
+    else process.env.SYNOVA_DB_PATH = savedDbPath;
+  });
+
+  it('A10: 临时行业目录 sha256 不变，proposal 与审计行新增', async () => {
+    const beforeBytes = readFileSync(TEST_PATH);
+    const beforeHash = sha256(beforeBytes);
+    const proposalsBefore = scalarCount('SELECT COUNT(*) AS count FROM threshold_values');
+    const auditBefore = scalarCount("SELECT COUNT(*) AS count FROM agent_memory WHERE key LIKE '_gaCorrections:%'");
+
+    const result = applyEvolutionActions([thresholdAction()]);
+    await vi.waitFor(() => {
+      expect(scalarCount('SELECT COUNT(*) AS count FROM threshold_values')).toBe(proposalsBefore + 1);
+    });
+
+    expect(result.applied).toBe(1);
+    expect(result.errors).toEqual([]);
+    expect(sha256(readFileSync(TEST_PATH))).toBe(beforeHash);
+    expect(readFileSync(TEST_PATH).equals(beforeBytes)).toBe(true);
+    const proposal = db.prepare(
+      `SELECT org_id, sentinel_id, metric_key, period, warning, critical, source_type, source_id, reason
+       FROM threshold_values ORDER BY id DESC LIMIT 1`,
+    ).get() as Record<string, unknown>;
+    expect(proposal).toMatchObject({
+      org_id: 'org-a',
+      sentinel_id: 'cash-runway',
+      metric_key: 'cash_runway_months',
+      period: '2026-11',
+      warning: 12.6,
+      critical: 6.3,
+      source_type: 'manual_approved',
+      source_id: `feedback:cash-runway:${FIXED_NOW}`,
+    });
+    expect(String(proposal.reason)).toContain(`adjustedAt=${FIXED_NOW}`);
+    expect(String(proposal.reason)).toContain('periodSource=clock');
+    expect(scalarCount("SELECT COUNT(*) AS count FROM agent_memory WHERE key LIKE '_gaCorrections:%'"))
+      .toBe(auditBefore + 1);
+    const audit = db.prepare(
+      "SELECT value FROM agent_memory WHERE key LIKE '_gaCorrections:%' ORDER BY rowid DESC LIMIT 1",
+    ).get() as { value: string };
+    expect(JSON.parse(audit.value)).toMatchObject({ proposal: true, proposalId: 1 });
+  });
+
+  it('缺端口: 显式错误、计数 0，proposal/审计/内容均零写入', async () => {
+    setThresholdPort(null);
+    const beforeHash = sha256(readFileSync(TEST_PATH));
+    const proposalsBefore = scalarCount('SELECT COUNT(*) AS count FROM threshold_values');
+    const auditBefore = scalarCount("SELECT COUNT(*) AS count FROM agent_memory WHERE key LIKE '_gaCorrections:%'");
+
+    const result = applyEvolutionActions([thresholdAction()]);
+
+    expect(result.applied).toBe(0);
+    expect(result.errors).toContain('THRESHOLD_PORT_NOT_WIRED');
+    expect(scalarCount('SELECT COUNT(*) AS count FROM threshold_values')).toBe(proposalsBefore);
+    expect(scalarCount("SELECT COUNT(*) AS count FROM agent_memory WHERE key LIKE '_gaCorrections:%'"))
+      .toBe(auditBefore);
+    expect(sha256(readFileSync(TEST_PATH))).toBe(beforeHash);
+  });
+
+  it('A11: 真聚合路由只返回建议，contentWrite=disabled，零内容/持久提案写入', async () => {
+    setGlobalSentinelRunner(new SentinelRunner({} as CronScheduler, db));
+    const memory = getAgentMemoryStore(db);
+    for (let i = 0; i < 5; i++) {
+      memory.remember({
+        orgId: 'global',
+        key: `score_${i}`,
+        value: JSON.stringify({ sentinelId: 'F1_KZ', score: 1 }),
+        type: 'enterprise_fact',
+        confidence: 1,
+        source: 'test',
+        tags: [`industry:${TEST_INDUSTRY}`],
+        expiresAt: null,
+      });
+    }
+    const beforeHash = sha256(readFileSync(TEST_PATH));
+    const persistentProposalsBefore = scalarCount("SELECT COUNT(*) AS count FROM agent_memory WHERE key LIKE 'proposal_%'");
+    const thresholdRowsBefore = scalarCount('SELECT COUNT(*) AS count FROM threshold_values');
+    const app = express();
+    app.use(express.json());
+    app.use((req: Request, _res, next) => {
+      (req as Request & { rbac: { authenticated: boolean } }).rbac = { authenticated: true };
+      next();
+    });
+    app.use(evolutionRoutes);
+    const { server, baseUrl } = await listen(app);
+
+    try {
+      const response = await fetch(`${baseUrl}/api/evolution/aggregate/${TEST_INDUSTRY}`, { method: 'POST' });
+      const body = await response.json() as {
+        ok: boolean;
+        contentWrite: string;
+        baseline: { suggestions: number };
+        proposal: { status: string } | null;
+      };
+      expect(response.status).toBe(200);
+      expect(body.ok).toBe(true);
+      expect(body.contentWrite).toBe('disabled');
+      expect(body.baseline.suggestions).toBe(1);
+      expect(body.proposal?.status).toBe('pending');
+      expect(sha256(readFileSync(TEST_PATH))).toBe(beforeHash);
+      expect(scalarCount("SELECT COUNT(*) AS count FROM agent_memory WHERE key LIKE 'proposal_%'"))
+        .toBe(persistentProposalsBefore);
+      expect(scalarCount('SELECT COUNT(*) AS count FROM threshold_values')).toBe(thresholdRowsBefore);
+      expect(existsSync(TEST_PATH)).toBe(true);
+    } finally {
+      await closeServer(server);
+    }
+  });
+});

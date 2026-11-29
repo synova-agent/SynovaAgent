@@ -1124,7 +1124,7 @@ describe('#656 M9 · 六段一次贯通（真 full server ＋ 同临时库 ＋ �
     const callSites: string[] = [];
     for (const file of walkFiles(join(WORKTREE_ROOT, 'src'))) {
       if (!file.endsWith('.ts')) continue;
-      const relPath = relative(WORKTREE_ROOT, file);
+      const relPath = relative(WORKTREE_ROOT, file).replace(/\\/g, '/');
       if (relPath === 'src/loops/middle-evolution-engine.ts' || relPath === 'src/agent/loop-handlers.ts') continue;
       const source = readFileSync(file, 'utf-8');
       if (findNonCommentLines(source, /\b(applyEvolutionActions|processFeedbackSignals)\b/).length > 0) {

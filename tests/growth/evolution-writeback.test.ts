@@ -2,9 +2,9 @@
  * tests/growth/evolution-writeback.test.ts — K6/0-2 进化回写真实性（总闸）
  *
  * 判据语义（施工项登记 0-2）：
- *   ① 修好后进化回写**真实发生**：`getAggregatedSignals` → `processFeedbackSignals` →
- *      `applyEvolutionActions` 三环全走，`applied > 0` 且阈值文件真的变化；
- *   ② `agent_memory` 存在 `_gaCorrections` 账本行（= applied 恒 0 的直接反面）。
+ *   ① `getAggregatedSignals` → `processFeedbackSignals` → `applyEvolutionActions`
+ *      三环全走，阈值端口收到 proposal，且内容文件逐字不变；
+ *   ② `agent_memory` 存在 `_gaCorrections` 审计行，但不写 `threshold_*` 阈值记忆。
  *
  * 🔴 判据形态说明（CTO §4.5，2026-10-06 预授权）：
  * 登记件原文 `sqlite3 data/synova.db "SELECT COUNT(*) FROM agent_memory WHERE key LIKE '%_gaCorrections%'"`
@@ -13,16 +13,17 @@
  * agent_memory 各一）+ 临时行业阈值夹具（`extensions/industries/_test_k6/`），把同一断言跑起来。
  * 判据形态待 V4 提案（`V4-判据可跑形态-提案-20261006.md`）定稿后对齐。
  *
- * 三路径：正常（同实体 3 次 reject ⇒ applied=1 + 阈值变化 + 账本行）/ 降级（实体不在任何
+ * 三路径：正常（同实体 3 次 reject ⇒ proposal=1 + 内容不变 + 审计行）/ 降级（实体不在任何
  * thresholds.json ⇒ skipped 且不抛）/ 边界（<3 次 ⇒ 不聚合；组内实体不唯一 ⇒ 不猜实体）
  */
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { mkdirSync, writeFileSync, readFileSync, rmSync, existsSync, mkdtempSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
 import { FeedbackCollector } from '../../src/growth/feedback-collector';
 import { processFeedbackSignals, applyEvolutionActions } from '../../src/loops/middle-evolution-engine';
 import { getAgentMemoryStore } from '../../src/l4/agent-memory-store';
+import { setThresholdPort, type ThresholdPort } from '../../src/agent/threshold-service';
 
 // ═══ 夹具 ═══
 
@@ -32,6 +33,15 @@ const TEST_THRESHOLD_DIR = join(PROJECT_ROOT, 'extensions', 'industries', TEST_I
 const TEST_THRESHOLD_PATH = join(TEST_THRESHOLD_DIR, 'thresholds.json');
 const TEST_SENTINEL_KEY = 'ZZ_TEST_K6';
 const TMP_DIR = mkdtempSync(join(tmpdir(), 'k6-0-2-writeback-'));
+
+function wireProposalPort() {
+  const createProposal = vi.fn(async () => ({
+    ok: true as const,
+    value: { proposalId: 1, idempotent: false },
+  }));
+  setThresholdPort({ createProposal } as ThresholdPort);
+  return createProposal;
+}
 
 /** 写行业阈值夹具；pendingCorrections = 预先累计的 pending 条数（MIN_TRIGGER_COUNT=3） */
 function setupThresholdFixture(pendingCorrections: number): void {
@@ -82,6 +92,7 @@ afterAll(() => {
   // 还原模块级单例，避免跨测试文件污染（指向临时内存库）
   const Database = require('better-sqlite3');
   getAgentMemoryStore(new Database(':memory:'));
+  setThresholdPort(null);
 });
 
 function memoryLedgerCount(): number {
@@ -92,38 +103,41 @@ function memoryLedgerCount(): number {
 }
 
 describe('K6/0-2 进化回写（总闸）', () => {
-  it('正常路径: 同实体 3 次 reject → applied=1 + 阈值真变化 + agent_memory 账本行', () => {
+  it('正常路径: 同实体 3 次 reject → proposal=1 + 内容逐字不变 + 审计账本行', async () => {
     cleanupThresholdFixture();
-    setupThresholdFixture(2); // 已累计 2 次 pending ⇒ 本次为第 3 次，达 MIN_TRIGGER_COUNT
+    setupThresholdFixture(2);
+    const before = readFileSync(TEST_THRESHOLD_PATH, 'utf-8');
     const ledgerBefore = memoryLedgerCount();
+    const createProposal = wireProposalPort();
 
     const db = openDb('feedback-normal.db');
     const collector = new FeedbackCollector();
     collector.setDatabase(db);
     seedRejects(collector, [TEST_SENTINEL_KEY, TEST_SENTINEL_KEY, TEST_SENTINEL_KEY]);
 
-    // ① 聚合：实体级聚合键必须解出配置实体
     const signals = collector.getAggregatedSignals(3);
     expect(signals.length).toBe(1);
     expect(signals[0].entityKey).toBe(TEST_SENTINEL_KEY);
     expect(signals[0].count).toBe(3);
 
-    // ② 信号 → 动作（穿生产入口，不直接构造 EvolutionAction）
     const actions = processFeedbackSignals(signals);
     expect(actions.some(a => a.type === 'threshold_adjust')).toBe(true);
 
-    // ③ 回写：applied 必须 > 0（0-2 的直接反面：applied 恒 0）
     const result = applyEvolutionActions(actions);
+    await vi.waitFor(() => expect(memoryLedgerCount()).toBeGreaterThan(ledgerBefore));
+
     expect(result.errors).toEqual([]);
     expect(result.applied).toBe(1);
-
-    const updated = JSON.parse(readFileSync(TEST_THRESHOLD_PATH, 'utf-8'));
-    expect(updated.thresholdOverrides[TEST_SENTINEL_KEY].warning).toBeCloseTo(1.58, 1);
-    const lastCorrection = updated._gaCorrections[updated._gaCorrections.length - 1];
-    expect(lastCorrection.applied).toBe(true);
-
-    // ④ 判据语义：agent_memory 出现 _gaCorrections 账本行
-    expect(memoryLedgerCount()).toBeGreaterThan(ledgerBefore);
+    expect(createProposal).toHaveBeenCalledTimes(1);
+    expect(createProposal.mock.calls[0][0]).toMatchObject({
+      orgId: 'org-k6',
+      sentinelId: TEST_SENTINEL_KEY,
+      warning: 1.58,
+      sourceType: 'manual_approved',
+      sourceId: expect.stringMatching(new RegExp(`^feedback:${TEST_SENTINEL_KEY}:`)),
+    });
+    expect(String(createProposal.mock.calls[0][0].reason)).toContain('periodSource=clock');
+    expect(readFileSync(TEST_THRESHOLD_PATH, 'utf-8')).toBe(before);
 
     db.close();
   });

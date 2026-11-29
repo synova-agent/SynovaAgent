@@ -1,15 +1,15 @@
 /**
  * global-analyzer.ts — 全局进化引擎 (L0 进化层｜第三层)
  *
- * 每月触发。跨组织聚合学习 → 更新行业扩展 JSON 文件。
+ * 每月触发。跨组织聚合学习 → 产出行业阈值建议。
  * 人工审核门禁。灰度发布。可回滚 (由 rule-version-manager 管理)。
  *
  * 核心功能:
- *   1. aggregateIndustryBaseline() — 聚合行业哨兵阈值 → thresholds.json
+ *   1. aggregateIndustryBaseline() — 聚合行业哨兵阈值 → thresholdSuggestions
  *   2. discoverIndustryPatterns() — 跨组织模式识别 → common-pitfalls.md
  *
  * 数据隐私: 只提取统计特征 (median/p25/p75), 不提取个体数据。
- * 文件驱动: 产出写入 extensions/industries/{name}/ 目录, 不改 TypeScript。
+ * 内容边界: 默认只返回建议，不改 extensions/industries/{name}/ 或 TypeScript。
  */
 
 import { writeFileSync, existsSync, mkdirSync, readFileSync } from 'fs';
@@ -90,7 +90,7 @@ function loadDefaultThresholds(): Record<string, { warning: number; critical: nu
 
 /**
  * 聚合指定行业的哨兵得分 → 计算行业中位数 → 与通用阈值对比 →
- * 写入行业专属 thresholds.json。
+ * 返回行业专属阈值建议；默认不写内容文件。
  *
  * @param industry 行业名称 (对应 extensions/industries/{name}/)
  * @param l3 L3WriteAPI 实例 (用于 getSentinelStats)
@@ -137,7 +137,7 @@ export async function aggregateIndustryBaseline(
     thresholdSuggestions: suggestions,
   };
 
-  // 写入 JSON 文件
+  // 默认只生成建议；显式 persist:true 才允许内容写入。
   writeIndustryThresholds(industry, baseline);
 
   log.info({
@@ -150,9 +150,15 @@ export async function aggregateIndustryBaseline(
 }
 
 /**
- * 将行业基线与阈值建议写入 extensions/industries/{name}/thresholds.json。
+ * 返回行业阈值建议；仅显式 persist:true 时写 thresholds.json。
  */
-export function writeIndustryThresholds(industry: string, baseline: IndustryBaseline): void {
+export function writeIndustryThresholds(
+  industry: string,
+  baseline: IndustryBaseline,
+  options: { persist?: boolean } = {},
+): IndustryBaseline['thresholdSuggestions'] {
+  if (options.persist !== true) return baseline.thresholdSuggestions;
+
   const dir = join(INDUSTRIES_DIR, industry);
   if (!existsSync(dir)) {
     mkdirSync(dir, { recursive: true });
@@ -188,6 +194,7 @@ export function writeIndustryThresholds(industry: string, baseline: IndustryBase
 
   writeFileSync(filePath, JSON.stringify(output, null, 2), 'utf-8');
   log.info({ industry, path: filePath, thresholdCount: Object.keys(thresholds).length }, '行业阈值已写入');
+  return baseline.thresholdSuggestions;
 }
 
 /**
@@ -434,7 +441,7 @@ export async function approveProposal(
     }));
 
     // 第一阶段: 10% 灰度
-    await rvm.gradualRollout({ orgPool: pool, percentage: 10, thresholds: thresholdInput });
+    await rvm.gradualRollout({ snapshotId, orgPool: pool, percentage: 10, thresholds: thresholdInput });
 
     // 3. 更新提案状态
     proposal.status = 'approved';

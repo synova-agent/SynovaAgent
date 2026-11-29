@@ -31,6 +31,26 @@ const MAX_THRESHOLD_MULTIPLIER = 5;  // 硬上界: 不超过原始值的 5 倍
 // ═══ 数值正则 (用于从用户纠错文本中提取数字) ═══
 const NUMBER_RE = /(\d+[.\d]*)\s*(万|亿|千万|百万|%|元|美元|人|个)?/g;
 
+export interface OrgThresholdProposalPort {
+  createProposal(input: {
+    orgId: string;
+    sentinelId: string;
+    period: string;
+    warning: number;
+    critical: number;
+    sourceType: 'manual_approved';
+    sourceId: string;
+    reason: string;
+    actor: { id: string; role: string };
+    idempotencyKey: string;
+  }): Promise<{
+    ok: boolean;
+    code?: string;
+    message?: string;
+    value?: { proposalId: number; idempotent: boolean };
+  }>;
+}
+
 /**
  * 从用户纠错文本中尝试提取结构化事实。
  * 当前支持: "现金流X万" / "营收Y亿" / "员工Z人" 等简单模式。
@@ -93,6 +113,7 @@ export class OrgAdapter {
   private l3: L3WriteAPI | null;
   private graphStore: GraphStoreLike | null;
   private memoryStore: AgentMemoryStoreLike | null;
+  private thresholdPort: OrgThresholdProposalPort | null;
   private metrics: EvolutionMetrics;
   private config: {
     minCorrectionsForThresholdAdjustment: number;
@@ -105,6 +126,7 @@ export class OrgAdapter {
     l3?: L3WriteAPI | null;
     graphStore?: GraphStoreLike | null;
     memoryStore?: AgentMemoryStoreLike | null;
+    thresholdPort?: OrgThresholdProposalPort | null;
     minCorrectionsForThresholdAdjustment?: number;
     thresholdAdjustmentRatio?: number;
     coolingPeriodHours?: number;
@@ -112,6 +134,7 @@ export class OrgAdapter {
     this.l3 = opts.l3 ?? null;
     this.graphStore = opts.graphStore ?? null;
     this.memoryStore = opts.memoryStore ?? null;
+    this.thresholdPort = opts.thresholdPort ?? null;
     this.metrics = EvolutionMetrics.getInstance();
     this.config = {
       minCorrectionsForThresholdAdjustment: opts.minCorrectionsForThresholdAdjustment ?? DEFAULT_EVOLUTION_CONFIG.minCorrectionsForThresholdAdjustment,
@@ -153,8 +176,10 @@ export class OrgAdapter {
 
     // ② 阈值自适应 (依赖步骤①的纠错数据)
     try {
-      const adj = await this.adjustThresholds(orgId);
+      const errorCount = result.errors.length;
+      const adj = await this.adjustThresholds(orgId, result.errors);
       result.thresholdsAdjusted = adj;
+      if (result.errors.length > errorCount) result.degraded = true;
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       result.errors.push(`adjustThresholds: ${msg}`);
@@ -266,7 +291,10 @@ export class OrgAdapter {
    * 统计该组织各哨兵的 user_correction 数量。
    * 对 ≥minCorrections 的哨兵, 自适应上调阈值的 20%。
    */
-  async adjustThresholds(orgId: string): Promise<Array<{ sentinelId: string; old: number; new: number }>> {
+  async adjustThresholds(
+    orgId: string,
+    errors: string[] = [],
+  ): Promise<Array<{ sentinelId: string; old: number; new: number }>> {
     const adjusted: Array<{ sentinelId: string; old: number; new: number }> = [];
 
     if (!this.memoryStore) return adjusted;
@@ -335,37 +363,41 @@ export class OrgAdapter {
           this.metrics.recordBoundProtection(sentinelId, rawNew, newCritical);
         }
 
-        // 写入阈值调整记忆
-        this.memoryStore.remember({
-          orgId,
-          key: `threshold_${sentinelId}`,
-          value: JSON.stringify({
-            sentinelId,
-            oldThreshold: { warning: 0.5, critical: oldCritical },
-            newThreshold: { warning: 0.4, critical: newCritical },
-            correctionCount: count,
-            reason: `${count} 次用户纠错触发阈值自适应`,
-            adjustedAt: new Date().toISOString(),
-          }),
-          type: 'enterprise_fact',
-          confidence: 0.8,
-          source: 'org_adapter',
-          tags: ['threshold_adjustment', sentinelId],
-          expiresAt: null,
-        });
+        if (!this.thresholdPort) {
+          if (!errors.includes('THRESHOLD_PORT_NOT_WIRED')) errors.push('THRESHOLD_PORT_NOT_WIRED');
+          log.warn({ orgId, sentinelId, degraded: true }, 'GA 校准跳过 — 阈值端口未注入');
+          continue;
+        }
 
-        // 同步到 L3 (如果可用)
-        if (this.l3) {
-          try {
-            await this.l3.updateThreshold(orgId, sentinelId, { critical: newCritical });
-          } catch (err: unknown) {
-            log.warn({ err, sentinelId, orgId }, 'L3 阈值同步失败 — 降级');
+        const adjustedAt = new Date().toISOString();
+        try {
+          const proposal = await this.thresholdPort.createProposal({
+            orgId,
+            sentinelId,
+            period: adjustedAt.slice(0, 7),
+            warning: 0.4,
+            critical: newCritical,
+            sourceType: 'manual_approved',
+            sourceId: `org_adapter:${sentinelId}:${adjustedAt}`,
+            reason: `GA 校准 sentinelId=${sentinelId}; ${count} 次用户纠错; adjustedAt=${adjustedAt}; periodSource=clock`,
+            actor: { id: 'system:org-adapter', role: 'system' },
+            idempotencyKey: `org_adapter:${orgId}:${sentinelId}:${adjustedAt}`,
+          });
+          if (!proposal.ok) {
+            errors.push(`${proposal.code ?? 'THRESHOLD_PROPOSAL_FAILED'}: ${proposal.message ?? 'proposal rejected'}`);
+            log.warn({ orgId, sentinelId, code: proposal.code, degraded: true }, 'GA 校准提案写入失败');
+            continue;
           }
+        } catch (err: unknown) {
+          const msg = err instanceof Error ? err.message : String(err);
+          errors.push(`THRESHOLD_PROPOSAL_FAILED: ${msg}`);
+          log.warn({ err: msg, orgId, sentinelId, degraded: true }, 'GA 校准提案写入异常');
+          continue;
         }
 
         adjusted.push({ sentinelId, old: oldCritical, new: newCritical });
         this.metrics.recordThresholdAdjustment(sentinelId, oldCritical, newCritical);
-        log.info({ orgId, sentinelId, old: oldCritical, new: newCritical, count }, '阈值自适应 — 上调');
+        log.info({ orgId, sentinelId, old: oldCritical, new: newCritical, count }, 'GA 校准提案已创建');
       }
     }
 
