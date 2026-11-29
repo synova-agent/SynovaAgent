@@ -28,7 +28,7 @@ interface GoalExperienceViewProps {
 
 function missingLinkText(link: string): string {
   if (link === 'metric_identity') return '未绑定指标身份';
-  if (link === 'sentinel_binding_not_wired') return '哨兵未绑定';
+  if (link === 'sentinel_binding_not_wired') return '预警未绑定';
   if (link === 'goal_decomposition_not_wired') return '目标分解未接入';
   if (link.startsWith('reading:')) {
     const period = link.split('@')[1];
@@ -46,7 +46,6 @@ const ApiError: React.FC<{ error: GoalApiError; onRetry: () => void }> = ({ erro
   <div className="dsh-error" role="alert" data-error-code={error.code}>
     <strong>{error.httpStatus === 0 || error.httpStatus >= 500 ? '服务不可用' : '操作失败'}</strong>
     <div>{error.message}</div>
-    <div>错误码：{error.code}</div>
     <button className="dsh-btn" type="button" onClick={onRetry}>重试</button>
   </div>
 );
@@ -136,7 +135,7 @@ const GoalExperienceView: React.FC<GoalExperienceViewProps> = ({ clock = systemC
     <section className="dsh-run-panel goal-experience-view" data-testid="goal-experience-view" style={{ padding: 24, overflow: 'auto' }}>
       <header>
         <h2>目标</h2>
-        <p>查看目标与真实读数，作出决定，登记结果并回验；缺失与降级会明确标出。</p>
+        <p>查看目标与真实读数，作出决定，登记结果并回验；缺失与数据不完整会明确标出。</p>
       </header>
 
       <label className="dsh-input-label" htmlFor="goal-dept-id">部门或企业标识</label>
@@ -149,7 +148,7 @@ const GoalExperienceView: React.FC<GoalExperienceViewProps> = ({ clock = systemC
         </button>
       </div>
       {listError ? <ApiError error={listError} onRetry={() => { void loadGoals(); }} /> : null}
-      {listDegraded ? <div className="dsh-error" role="status">目标列表已降级，数据可能不完整</div> : null}
+      {listDegraded ? <div className="dsh-error" role="status">目标列表数据不完整</div> : null}
       {listErrors.map((error) => <div className="dsh-error" key={error}>{error}</div>)}
       {listLoaded && !listError && goals.length === 0 ? <div className="empty-state"><div className="empty-state-text">当前部门没有目标</div></div> : null}
       {goals.length > 0 ? (
@@ -167,7 +166,7 @@ const GoalExperienceView: React.FC<GoalExperienceViewProps> = ({ clock = systemC
       {experienceError ? <ApiError error={experienceError} onRetry={() => { void loadExperience(selectedGoalId); }} /> : null}
       {experience ? (
         <div data-testid={`goal-experience-${experience.goal.goalId}`}>
-          {experienceDegraded ? <div className="dsh-error" data-testid="goal-degraded" role="status">数据不完整（降级）</div> : null}
+          {experienceDegraded ? <div className="dsh-error" data-testid="goal-degraded" role="status">数据不完整</div> : null}
           {experienceErrors.map((error) => <div className="dsh-error" data-testid="goal-degraded-error" key={error}>{error}</div>)}
 
           <section data-testid="goal-summary">
@@ -205,7 +204,7 @@ const GoalExperienceView: React.FC<GoalExperienceViewProps> = ({ clock = systemC
                 <div>{reading.period}：{readingValue(reading)}</div>
                 <div>来源：{reading.sourceType}；观测时间：{reading.observedAt}</div>
                 <div>证据引用：{reading.evidenceRef ?? '未提供'}</div>
-                {reading.degraded ? <div className="dsh-error">该读数已降级，数据不完整</div> : null}
+                {reading.degraded ? <div className="dsh-error">该读数数据不完整</div> : null}
               </article>
             ))}
           </section>

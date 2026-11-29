@@ -35,8 +35,8 @@ import {
 
 /* ── 判据面常量（实测冻结；改动须在 PR 回执说明并升 DEV DOC 版本） ───────── */
 
-/** 扫描面文件数基线（`electron-renderer/src` 下 `.ts`/`.tsx`；B3 新增 lib/words/index.ts ＋ TechnicalDetails.tsx：43 → 45）。 */
-const BASELINE_FILE_COUNT = 45;
+/** 扫描面文件数基线（`electron-renderer/src` 下 `.ts`/`.tsx`；B3 新增 lib/words/index.ts ＋ TechnicalDetails.tsx：43 → 45；#1541 新增目标经验 4 组件＋2 loader：45 → 51）。 */
+const BASELINE_FILE_COUNT = 51;
 
 /**
  * 候选字符串总数基线（B3 更新：新增字典与「技术详情」组件、客户说法替换后实测 43 文件/1743 → 45 文件/1825）。
@@ -55,13 +55,16 @@ const BASELINE_FILE_COUNT = 45;
  *   · 归因法：`extractVisibleStrings()` 逐文件多重集 diff（基线 worktree vs 本批 worktree），原始输出在 PR 回执
  * 生成命令：`npx vitest run tests/user-visible/customer-language.test.ts --pool=threads`（基线可见量用例的原始输出）。
  * 只允许因**有序删除 / 客户说法变更 / 扫描面新增文件**而更新；不得随手调小。
+ * #1541（目标经验首片）再更新：1853 → 2260（+407）。原因是扫描面新增 6 个实现文件，
+ * 逐文件多重集 diff 与协议字面量登记见 PR #1545 / Issue #1541 回执；既有文件文案改动单独计数，规则与既有债不变。
  */
-const BASELINE_CANDIDATE_COUNT = 1853;
+const BASELINE_CANDIDATE_COUNT = 2260;
 
 /** 允许"零候选"的文件白名单（必须给理由；新增条目须在 PR 回执说明）。 */
 const TEXT_FREE_FILES: Readonly<Record<string, string>> = {
   'electron-renderer/src/components/ScanContainer.tsx': '34 行 / 940 B 纯装配容器：只把 store 状态透传给 ScanPanel，无客户可见字面量（实测零候选）',
   'electron-renderer/src/main.tsx': '10 行 / 245 B React 入口：只挂载 App，无客户可见字面量（实测零候选）',
+  'electron-renderer/src/lib/clock.ts': '#1541 可注入时间源：只有接口与系统时钟函数，无客户可见字面量（实测零候选）',
 };
 
 const ALLOWLIST_PATH = fileURLToPath(new URL('./customer-language.allowlist.json', import.meta.url));
