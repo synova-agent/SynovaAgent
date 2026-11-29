@@ -8,7 +8,7 @@
  *      点击 → setSelectedCap(toggleCap(...)) 右栏联动；折叠态为 Lucide 图标条，点击同步联动。
  */
 import React, { useEffect, useState } from 'react';
-import { Search, MessageSquare, Folder, Bell, Radar, RefreshCw, ListChecks, Users, ChevronRight, Ticket, Settings, Building2, Terminal, type LucideIcon } from 'lucide-react';
+import { Search, MessageSquare, Folder, Bell, Radar, RefreshCw, ListChecks, Users, ChevronRight, Ticket, Settings, Building2, Terminal, Target, type LucideIcon } from 'lucide-react';
 import { useAppStore } from '../stores/app-store';
 import { getApiBase } from '../lib/api';
 import { CAPABILITY_IDS, toggleCap, canAccessCap, capabilityLabel, badgeColorFor, type CapabilityId, type SelectedCap } from '../stores/capability';
@@ -260,6 +260,10 @@ const LeftPanel: React.FC = () => {
             <button className="cap-item" data-cap="nav-settings">
               <span className="cap-ico"><Settings size={16} strokeWidth={2} /></span>
               <span className="cap-label">设置</span>
+            </button>
+            <button className="cap-item" data-cap="nav-goal" onClick={() => setActiveView('goal')}>
+              <span className="cap-ico"><Target size={16} strokeWidth={2} /></span>
+              <span className="cap-label">目标</span>
             </button>
           </div>
 
