@@ -18,6 +18,7 @@ writeset:
   - tests/evolution/org-adapter.test.ts
   - tests/acceptance/mvp1-m9-one-pass.test.ts
   - tests/routes/thresholds.integration.test.ts
+  - tests/routes/llm-config.test.ts
 done:
   - verify: npx vitest run tests/loops/threshold-no-runtime-writeback.test.ts tests/loops/ga-correction-feedback.test.ts tests/loops/ga-calibration-evolution.test.ts tests/security/file-guard-wiring.test.ts tests/evolution/global-analyzer.test.ts
   - verify: npx vitest run tests/growth/evolution-writeback.test.ts tests/growth/evolution-writeback-runtime.integration.test.ts
