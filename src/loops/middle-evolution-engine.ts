@@ -2,7 +2,7 @@
  * src/loops/middle-evolution-engine.ts — 中层驱动进化引擎 (D92)
  *
  * Cycle 7: 消费 D93 中层反馈聚合信号, 生成 5 类进化动作:
- *   1. 阈值自动调整 (false alarm flagging ≥3)
+ *   1. 阈值调整提案 (false alarm flagging ≥3，须人工批准)
  *   2. Goal目标公式调整 (same sub-cycle × same type ≥3)
  *   3. 路径排名降级 (same path rejected ≥3)
  *   4. 专家置信度降级 (same expert × breakpoint ≥3)
@@ -366,7 +366,7 @@ import { join } from "path";
 
 const EXTENSIONS_DIR = join(process.cwd(), "extensions", "industries");
 const MAX_CORRECTION_RATIO = 0.3; // ±30% 上限
-const MIN_TRIGGER_COUNT = 3; // 至少 3 次同 key 纠错才触发
+const MIN_TRIGGER_COUNT = 3; // 专家置信度降级沿用同 key 累计 3 次触发
 
 export interface ApplyActionResult {
   applied: number;
@@ -378,12 +378,12 @@ export interface ApplyActionResult {
  * D273: 将 processFeedbackSignals 生成的阈值动作写成待批准 proposal。
  *
  * 安全约束:
- *   - 同 key 纠错 ≥3 次才触发数值调整；此前累计只读，pending 也生成提案
+ *   - 每个 threshold_adjust 动作只创建一条带调整值的提案，由人工批准
  *   - 调整幅度 ≤ ±30%
  *   - 内容文件逐字不变；端口缺失显式报错且不写记忆审计
  *
  * @param actions — 进化动作列表
- * @returns 动作与提案统计
+ * @returns 所有提案写入完成后解析为动作统计
  */
 /** 专家 manifest 目录 */
 const EXPERT_DIR = join(process.cwd(), "expert");
@@ -468,7 +468,7 @@ function logCorrection(key: string, actionType: string, details: Record<string, 
     const store = getAgentMemoryStore();
     store.remember({
       orgId: "synova",
-      // `_gaCorrections` 记忆行只承担纠错/提案审计；阈值内容文件不再保存该数组。
+      // `_gaCorrections` 记忆行只承担纠错/提案审计；阈值内容文件不保存计数或提案状态。
       key: `_gaCorrections:${actionType}:${key}:${Date.now()}`,
       value: JSON.stringify({ actionType, ...details }),
       type: "fact",
@@ -485,28 +485,48 @@ function logCorrection(key: string, actionType: string, details: Record<string, 
 
 // ═══ 各类型处理函数 ═══
 
-function applyThresholdAdjust(action: EvolutionAction, result: ApplyActionResult): void {
+async function applyThresholdAdjust(action: EvolutionAction, result: ApplyActionResult): Promise<void> {
   const sentinelKey = action.parameter.sentinelKey as string | undefined;
   const adjustPercent = (action.parameter.adjustPercent as number) || 5;
-  const direction = action.parameter.direction === "up" ? 1 : -1;
+  const direction = action.parameter.direction === "up" ? "up" : "down";
+  const sign = direction === "up" ? 1 : -1;
 
   if (!sentinelKey) { result.skipped++; return; }
+  const orgId = action.parameter.enterpriseId;
+  if (typeof orgId !== 'string' || orgId.trim().length === 0) {
+    result.errors.push('THRESHOLD_ORG_MISSING');
+    result.skipped++;
+    log.warn({ sentinelKey, degraded: true }, 'GA 阈值调整跳过 — 动作缺少 enterpriseId');
+    return;
+  }
   const port = getThresholdPort();
   if (!port) {
     result.errors.push('THRESHOLD_PORT_NOT_WIRED');
     result.skipped++;
-    log.warn({ sentinelKey, degraded: true }, 'GA 阈值调整跳过 — 阈值端口未注册，不写内容文件');
+    log.warn({ orgId, sentinelKey, degraded: true }, 'GA 阈值调整跳过 — 阈值端口未注册，不写内容文件');
     return;
   }
-  if (!existsSync(EXTENSIONS_DIR)) { result.skipped++; return; }
+  if (!existsSync(EXTENSIONS_DIR)) {
+    result.errors.push('THRESHOLD_INDUSTRY_DIR_MISSING');
+    result.skipped++;
+    log.warn({ orgId, sentinelKey, path: EXTENSIONS_DIR, degraded: true }, 'GA 阈值调整跳过 — 行业配置目录不存在');
+    return;
+  }
 
   const industries = readdirSync(EXTENSIONS_DIR, { withFileTypes: true }).filter((d) => d.isDirectory());
   const definition = loadSentinels().sentinels.find(item => item.manifest.name === sentinelKey);
-  const metricKey = Object.keys(definition?.manifest.thresholds ?? {})[0] ?? sentinelKey;
+  const metricKeys = Object.keys(definition?.manifest.thresholds ?? {});
+  const explicitMetricKey = action.parameter.metricKey;
+  if ((typeof explicitMetricKey !== 'string' || explicitMetricKey.trim().length === 0) && metricKeys.length > 1) {
+    result.errors.push('THRESHOLD_METRIC_AMBIGUOUS');
+    result.skipped++;
+    log.warn({ orgId, sentinelKey, metricKeys, degraded: true }, 'GA 阈值调整跳过 — 多指标哨兵必须显式携带 metricKey');
+    return;
+  }
+  const metricKey = typeof explicitMetricKey === 'string' && explicitMetricKey.trim().length > 0
+    ? explicitMetricKey
+    : metricKeys[0] ?? sentinelKey;
   const defVersion = definition?.manifest.version ?? 'unknown';
-  const orgId = typeof action.parameter.enterpriseId === 'string'
-    ? action.parameter.enterpriseId
-    : 'synova';
   let found = false;
 
   for (const industry of industries) {
@@ -532,56 +552,52 @@ function applyThresholdAdjust(action: EvolutionAction, result: ApplyActionResult
     const entry = overrides[sentinelKey] as Record<string, number>;
     if (!entry || typeof entry.warning !== "number") continue;
 
-    const corrections = (config._gaCorrections as Array<Record<string, unknown>>) || [];
-    const sameKey = corrections.filter((c) => c.key === sentinelKey && c.direction === action.parameter.direction);
-    const count = sameKey.length + 1;
-    const shouldAdjust = sameKey.length >= MIN_TRIGGER_COUNT - 1;
-    const ratio = 1 + direction * (adjustPercent / 100) * (Math.min(count, 3) / 3);
+    const ratio = 1 + sign * (adjustPercent / 100);
     const oldW = entry.warning;
     const oldC = entry.critical;
-    const warning = shouldAdjust ? safeAdjust(oldW, ratio) : oldW;
-    const critical = shouldAdjust ? safeAdjust(oldC, ratio) : oldC;
+    const warning = safeAdjust(oldW, ratio);
+    const critical = safeAdjust(oldC, ratio);
     const adjustedAt = systemClock.nowIso();
+    const period = adjustedAt.slice(0, 7);
     const periodSource = 'clock';
-    const reason = shouldAdjust
-      ? `${action.reason}; adjustedAt=${adjustedAt}; periodSource=${periodSource}`
-      : `pending ${count}/${MIN_TRIGGER_COUNT}; ${action.reason}; adjustedAt=${adjustedAt}; periodSource=${periodSource}`;
-
-    const pending = port.createProposal({
-      orgId,
-      sentinelId: sentinelKey,
-      metricKey,
-      period: adjustedAt.slice(0, 7),
-      warning,
-      critical,
-      sourceType: 'manual_approved',
-      sourceId: `feedback:${sentinelKey}:${adjustedAt}`,
-      defVersion,
-      reason,
-      actor: { id: 'system:evolution', role: 'system' },
-      idempotencyKey: `feedback:${orgId}:${sentinelKey}:${metricKey}:${industry.name}:${adjustedAt}`,
-    });
-    result.applied++;
+    const reason = `${action.reason}; 建议由人工批准; adjustedAt=${adjustedAt}; periodSource=${periodSource}`;
+    const sourceId = `feedback:${orgId}:${sentinelKey}:${metricKey}:${period}:${direction}`;
     found = true;
-    void pending.then(outcome => {
+
+    try {
+      const outcome = await port.createProposal({
+        orgId,
+        sentinelId: sentinelKey,
+        metricKey,
+        period,
+        warning,
+        critical,
+        sourceType: 'manual_approved',
+        sourceId,
+        defVersion,
+        reason,
+        actor: { id: 'system:evolution', role: 'system' },
+        idempotencyKey: sourceId,
+      });
       if (!outcome.ok) {
-        result.applied = Math.max(0, result.applied - 1);
-        result.errors.push(`${outcome.code}: ${outcome.message}`);
-        log.warn({ sentinelKey, code: outcome.code, degraded: true }, 'GA 阈值提案写入失败');
-        return;
+        result.errors.push(`THRESHOLD_PROPOSAL_FAILED: ${outcome.code}: ${outcome.message}`);
+        log.warn({ orgId, sentinelKey, code: outcome.code, degraded: true }, 'GA 阈值提案写入失败');
+        break;
       }
+      result.applied++;
       log.info({
+        orgId,
         sentinelKey,
         industry: industry.name,
         proposalId: outcome.value.proposalId,
+        idempotent: outcome.value.idempotent,
         warning: `${oldW}→${warning}`,
       }, 'GA 阈值调整提案已创建');
       logCorrection(sentinelKey, action.type, {
-        direction: action.parameter.direction,
+        direction,
         adjustPercent,
         proposal: true,
         proposalId: outcome.value.proposalId,
-        pending: !shouldAdjust,
         previousWarning: oldW,
         newWarning: warning,
         previousCritical: oldC,
@@ -590,17 +606,17 @@ function applyThresholdAdjust(action: EvolutionAction, result: ApplyActionResult
         adjustedAt,
         periodSource,
       });
-    }).catch((err: unknown) => {
-      result.applied = Math.max(0, result.applied - 1);
+    } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       result.errors.push(`THRESHOLD_PROPOSAL_FAILED: ${msg}`);
-      log.warn({ err: msg, sentinelKey, degraded: true }, 'GA 阈值提案写入异常');
-    });
+      log.warn({ err: msg, orgId, sentinelKey, degraded: true }, 'GA 阈值提案写入异常');
+    }
+    break;
   }
 
   if (!found) {
     log.warn(
-      { sentinelKey, industries: industries.length },
+      { orgId, sentinelKey, industries: industries.length },
       "GA 阈值调整未命中任何行业——哨兵名不符或配置全行业漏登记（本次 skipped，不抛错）",
     );
     result.skipped++;
@@ -756,7 +772,7 @@ function applyDiagnosisCalibrationReview(action: EvolutionAction, result: ApplyA
 
 // ═══ 主入口: 按类型分发 ═══
 
-export function applyEvolutionActions(actions: EvolutionAction[]): ApplyActionResult {
+export async function applyEvolutionActions(actions: EvolutionAction[]): Promise<ApplyActionResult> {
   const result: ApplyActionResult = { applied: 0, skipped: 0, errors: [] };
 
   if (!actions || actions.length === 0) return result;
@@ -765,7 +781,7 @@ export function applyEvolutionActions(actions: EvolutionAction[]): ApplyActionRe
     try {
       switch (action.type) {
         case "threshold_adjust":
-          applyThresholdAdjust(action, result);
+          await applyThresholdAdjust(action, result);
           break;
         case "goal_formula_tweak":
           applyGoalFormulaTweak(action, result);

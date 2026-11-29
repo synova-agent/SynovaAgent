@@ -12,7 +12,7 @@
  * 内容边界: 默认只返回建议，不改 extensions/industries/{name}/ 或 TypeScript。
  */
 
-import { writeFileSync, existsSync, mkdirSync, readFileSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { createLogger } from '@synova/logger';
 import type {
@@ -27,7 +27,6 @@ const log = createLogger('evolution/global-analyzer');
 
 // ═══ 扩展目录 ═══
 
-const INDUSTRIES_DIR = join(process.cwd(), 'extensions', 'industries');
 const EVOLUTION_DIR = join(process.cwd(), 'extensions', 'evolution');
 const THRESHOLDS_FILE = join(EVOLUTION_DIR, 'default-thresholds.json');
 
@@ -137,7 +136,7 @@ export async function aggregateIndustryBaseline(
     thresholdSuggestions: suggestions,
   };
 
-  // 默认只生成建议；显式 persist:true 才允许内容写入。
+  // 聚合始终只生成建议，内容写入由人工批准的④提案链承担。
   writeIndustryThresholds(industry, baseline);
 
   log.info({
@@ -150,50 +149,16 @@ export async function aggregateIndustryBaseline(
 }
 
 /**
- * 返回行业阈值建议；仅显式 persist:true 时写 thresholds.json。
+ * 返回行业阈值建议；历史 persist:true 只记录显式禁用信号，不写内容文件。
  */
 export function writeIndustryThresholds(
   industry: string,
   baseline: IndustryBaseline,
   options: { persist?: boolean } = {},
 ): IndustryBaseline['thresholdSuggestions'] {
-  if (options.persist !== true) return baseline.thresholdSuggestions;
-
-  const dir = join(INDUSTRIES_DIR, industry);
-  if (!existsSync(dir)) {
-    mkdirSync(dir, { recursive: true });
+  if (options.persist === true) {
+    log.warn({ industry, code: 'CONTENT_WRITE_DISABLED' }, '行业阈值内容写入已禁用 — 仅返回建议');
   }
-
-  const filePath = join(dir, 'thresholds.json');
-  const thresholds: Record<string, { warning: number; critical: number }> = {};
-
-  // 从哨兵统计提取行业中位数作为阈值
-  for (const stat of baseline.sentinelStats) {
-    const defaultThreshold = loadDefaultThresholds()[stat.sentinelId];
-    thresholds[stat.sentinelId] = {
-      warning: defaultThreshold?.warning ?? 0.5,
-      critical: defaultThreshold?.critical ?? 1.0,
-    };
-  }
-
-  // 应用调整建议 (用行业中位数覆盖)
-  for (const suggestion of baseline.thresholdSuggestions) {
-    if (thresholds[suggestion.sentinelId]) {
-      thresholds[suggestion.sentinelId] = {
-        ...thresholds[suggestion.sentinelId],
-        critical: suggestion.industryMedian,
-      };
-    }
-  }
-
-  const output = {
-    industry,
-    aggregatedAt: baseline.aggregatedAt,
-    thresholdOverrides: thresholds,
-  };
-
-  writeFileSync(filePath, JSON.stringify(output, null, 2), 'utf-8');
-  log.info({ industry, path: filePath, thresholdCount: Object.keys(thresholds).length }, '行业阈值已写入');
   return baseline.thresholdSuggestions;
 }
 

@@ -2,11 +2,15 @@ writeset:
   - .claude/claims/1530.yaml
   - src/loops/middle-evolution-engine.ts
   - src/agent/post-diagnosis-processor.ts
+  - src/agent/loop-handlers.ts
+  - src/agent/threshold-service.ts
   - packages/evolution/src/org-adapter.ts
   - packages/evolution/src/rule-version-manager.ts
   - packages/evolution/src/global-analyzer.ts
   - src/routes/evolution.ts
   - tests/loops/threshold-no-runtime-writeback.test.ts
+  - tests/loops/probes/batch0a-probes.ts
+  - tests/agent/post-diagnosis-processor.test.ts
   - tests/loops/ga-correction-feedback.test.ts
   - tests/loops/ga-calibration-evolution.test.ts
   - tests/security/file-guard-wiring.test.ts
@@ -29,4 +33,4 @@ done:
   - verify: SYNO_CI=1 bash scripts/check-architecture.sh
   - verify: bash scripts/check-as-any.sh
   - verify: git status --porcelain -- extensions/ cycles/
-note: "#1530 T3：停运行期内容回写；GA调整/校准/回滚/放量经T2端口写proposal；base=872f9c58a4e2814c33b186a101179d8e81219aff；严格停点见Issue评论15509。"
+note: "#1530 T3：停运行期内容回写；阈值调整只生成人工批准proposal；base=872f9c58a4e2814c33b186a101179d8e81219aff；授权与停点见Issue评论15509、15511、15513、15517、15532、15551。"

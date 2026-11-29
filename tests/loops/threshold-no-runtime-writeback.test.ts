@@ -7,8 +7,10 @@ import { join } from 'path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type Database from 'better-sqlite3';
 import { applyEvolutionActions, type EvolutionAction } from '../../src/loops/middle-evolution-engine';
+import { defaultEvolutionHandler } from '../../src/agent/loop-handlers';
+import { getFeedbackCollector } from '../../src/growth/feedback-collector';
 import { createThresholdPort } from '../../src/deploy/threshold-port';
-import { setThresholdPort } from '../../src/agent/threshold-service';
+import { setThresholdPort, type ThresholdPort } from '../../src/agent/threshold-service';
 import { getAgentMemoryStore } from '../../src/l4/agent-memory-store';
 import { closeEngineContext, getDatabase, initEngineContext } from '../../src/init/engine-context';
 import { systemClock } from '../../src/services/clock';
@@ -29,15 +31,14 @@ function sha256(value: Buffer): string {
   return createHash('sha256').update(value).digest('hex');
 }
 
-function writeFixture(): void {
+function writeFixture(sentinelKey = 'cash-runway'): void {
   mkdirSync(TEST_DIR, { recursive: true });
+  const pair = sentinelKey === 'cash-runway'
+    ? { warning: 12, critical: 6 }
+    : { warning: 1.5, critical: 1.1 };
   writeFileSync(TEST_PATH, JSON.stringify({
     industry: TEST_INDUSTRY,
-    thresholdOverrides: { 'cash-runway': { warning: 12, critical: 6 } },
-    _gaCorrections: [
-      { key: 'cash-runway', direction: 'up', applied: false },
-      { key: 'cash-runway', direction: 'up', applied: false },
-    ],
+    thresholdOverrides: { [sentinelKey]: pair },
   }, null, 2), 'utf-8');
 }
 
@@ -47,6 +48,7 @@ function thresholdAction(): EvolutionAction {
     reason: 'cash-runway 连续误报',
     parameter: {
       sentinelKey: 'cash-runway',
+      metricKey: 'cash_runway_months',
       enterpriseId: 'org-a',
       adjustPercent: 5,
       direction: 'up',
@@ -59,6 +61,20 @@ function thresholdAction(): EvolutionAction {
 function scalarCount(sql: string): number {
   const row = db.prepare(sql).get() as { count: number };
   return row.count;
+}
+
+function seedLoopFeedback(sentinelKey: string): void {
+  const collector = getFeedbackCollector();
+  for (let index = 0; index < 3; index++) {
+    collector.collectFeedback({
+      enterpriseId: 'org-a',
+      actorId: 'ga',
+      decision: 'reject',
+      targetType: 'sentinel_alert',
+      targetId: sentinelKey,
+      reason: '误报',
+    });
+  }
 }
 
 async function listen(app: express.Express): Promise<{ server: Server; baseUrl: string }> {
@@ -85,6 +101,8 @@ describe('#1530 T3 停运行期阈值内容回写', () => {
 
   beforeEach(() => {
     getAgentMemoryStore(db);
+    getFeedbackCollector().setDatabase(db);
+    db.prepare('DELETE FROM feedback_log').run();
     db.prepare('DELETE FROM threshold_values').run();
     db.prepare('DELETE FROM agent_memory').run();
     setThresholdPort(createThresholdPort(db, {
@@ -116,17 +134,15 @@ describe('#1530 T3 停运行期阈值内容回写', () => {
     const proposalsBefore = scalarCount('SELECT COUNT(*) AS count FROM threshold_values');
     const auditBefore = scalarCount("SELECT COUNT(*) AS count FROM agent_memory WHERE key LIKE '_gaCorrections:%'");
 
-    const result = applyEvolutionActions([thresholdAction()]);
-    await vi.waitFor(() => {
-      expect(scalarCount('SELECT COUNT(*) AS count FROM threshold_values')).toBe(proposalsBefore + 1);
-    });
+    const result = await applyEvolutionActions([thresholdAction()]);
+    expect(scalarCount('SELECT COUNT(*) AS count FROM threshold_values')).toBe(proposalsBefore + 1);
 
     expect(result.applied).toBe(1);
     expect(result.errors).toEqual([]);
     expect(sha256(readFileSync(TEST_PATH))).toBe(beforeHash);
     expect(readFileSync(TEST_PATH).equals(beforeBytes)).toBe(true);
     const proposal = db.prepare(
-      `SELECT org_id, sentinel_id, metric_key, period, warning, critical, source_type, source_id, reason
+      `SELECT id, org_id, sentinel_id, metric_key, period, warning, critical, source_type, source_id, idempotency_key, reason
        FROM threshold_values ORDER BY id DESC LIMIT 1`,
     ).get() as Record<string, unknown>;
     expect(proposal).toMatchObject({
@@ -137,8 +153,10 @@ describe('#1530 T3 停运行期阈值内容回写', () => {
       warning: 12.6,
       critical: 6.3,
       source_type: 'manual_approved',
-      source_id: `feedback:cash-runway:${FIXED_NOW}`,
+      source_id: 'feedback:org-a:cash-runway:cash_runway_months:2026-11:up',
+      idempotency_key: 'feedback:org-a:cash-runway:cash_runway_months:2026-11:up',
     });
+    expect(String(proposal.reason)).toContain('建议由人工批准');
     expect(String(proposal.reason)).toContain(`adjustedAt=${FIXED_NOW}`);
     expect(String(proposal.reason)).toContain('periodSource=clock');
     expect(scalarCount("SELECT COUNT(*) AS count FROM agent_memory WHERE key LIKE '_gaCorrections:%'"))
@@ -146,7 +164,90 @@ describe('#1530 T3 停运行期阈值内容回写', () => {
     const audit = db.prepare(
       "SELECT value FROM agent_memory WHERE key LIKE '_gaCorrections:%' ORDER BY rowid DESC LIMIT 1",
     ).get() as { value: string };
-    expect(JSON.parse(audit.value)).toMatchObject({ proposal: true, proposalId: 1 });
+    expect(JSON.parse(audit.value)).toMatchObject({ proposal: true, proposalId: proposal.id });
+  });
+
+  it('真实循环 success:true 时 proposal 已落库，applied=1', async () => {
+    writeFixture('info-distortion');
+    seedLoopFeedback('info-distortion');
+
+    const loop = await defaultEvolutionHandler('fast');
+
+    expect(loop.success).toBe(true);
+    expect(loop.degraded).toBe(false);
+    expect(loop.output).toContain('applied=1');
+    expect(scalarCount('SELECT COUNT(*) AS count FROM threshold_values')).toBe(1);
+  });
+
+  it('真实循环端口 ok:false ⇒ success:false、degraded:true、applied=0、零落库', async () => {
+    writeFixture('info-distortion');
+    seedLoopFeedback('info-distortion');
+    const createProposal = vi.fn(async () => ({
+      ok: false as const,
+      status: 503,
+      code: 'THRESHOLD_STORE_UNAVAILABLE',
+      message: 'database unavailable',
+    }));
+    setThresholdPort({ createProposal } as ThresholdPort);
+
+    const loop = await defaultEvolutionHandler('fast');
+
+    expect(loop.success).toBe(false);
+    expect(loop.degraded).toBe(true);
+    expect(loop.output).toContain('applied=0');
+    expect(loop.error).toContain('THRESHOLD_PROPOSAL_FAILED');
+    expect(scalarCount('SELECT COUNT(*) AS count FROM threshold_values')).toBe(0);
+  });
+
+  it('真实循环端口 reject ⇒ success:false、degraded:true、applied=0、零落库', async () => {
+    writeFixture('info-distortion');
+    seedLoopFeedback('info-distortion');
+    const createProposal = vi.fn(async () => {
+      throw new Error('proposal socket closed');
+    });
+    setThresholdPort({ createProposal } as ThresholdPort);
+
+    const loop = await defaultEvolutionHandler('fast');
+
+    expect(loop.success).toBe(false);
+    expect(loop.degraded).toBe(true);
+    expect(loop.output).toContain('applied=0');
+    expect(loop.error).toContain('THRESHOLD_PROPOSAL_FAILED');
+    expect(loop.error).toContain('proposal socket closed');
+    expect(scalarCount('SELECT COUNT(*) AS count FROM threshold_values')).toBe(0);
+  });
+
+  it('多指标动作缺 metricKey ⇒ THRESHOLD_METRIC_AMBIGUOUS，不猜第一个指标', async () => {
+    const action = thresholdAction();
+    delete action.parameter.metricKey;
+
+    const result = await applyEvolutionActions([action]);
+
+    expect(result.applied).toBe(0);
+    expect(result.skipped).toBe(1);
+    expect(result.errors).toContain('THRESHOLD_METRIC_AMBIGUOUS');
+    expect(scalarCount('SELECT COUNT(*) AS count FROM threshold_values')).toBe(0);
+  });
+
+  it('重复动作使用归一幂等键，只保留一条 proposal', async () => {
+    const first = await applyEvolutionActions([thresholdAction()]);
+    const second = await applyEvolutionActions([thresholdAction()]);
+
+    expect(first.applied).toBe(1);
+    expect(second.errors).toEqual([]);
+    expect(scalarCount('SELECT COUNT(*) AS count FROM threshold_values')).toBe(1);
+  });
+
+  it('缺 enterpriseId ⇒ THRESHOLD_ORG_MISSING，不回退 synova 租户', async () => {
+    const action = thresholdAction();
+    delete action.parameter.enterpriseId;
+
+    const result = await applyEvolutionActions([action]);
+
+    expect(result.applied).toBe(0);
+    expect(result.skipped).toBe(1);
+    expect(result.errors).toContain('THRESHOLD_ORG_MISSING');
+    expect(scalarCount('SELECT COUNT(*) AS count FROM threshold_values')).toBe(0);
   });
 
   it('缺端口: 显式错误、计数 0，proposal/审计/内容均零写入', async () => {
@@ -155,7 +256,7 @@ describe('#1530 T3 停运行期阈值内容回写', () => {
     const proposalsBefore = scalarCount('SELECT COUNT(*) AS count FROM threshold_values');
     const auditBefore = scalarCount("SELECT COUNT(*) AS count FROM agent_memory WHERE key LIKE '_gaCorrections:%'");
 
-    const result = applyEvolutionActions([thresholdAction()]);
+    const result = await applyEvolutionActions([thresholdAction()]);
 
     expect(result.applied).toBe(0);
     expect(result.errors).toContain('THRESHOLD_PORT_NOT_WIRED');

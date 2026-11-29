@@ -10,8 +10,8 @@
  *
  * 契约（铁律 47）
  *   @input   — 夹具 `extensions/industries/_test_1052_file_guard/thresholds.json`
- *              （`thresholdOverrides[ZZ_TEST_1052_FILE_GUARD]` + 2 条 pending ⇒ 本次为第 3 次 =
- *              MIN_TRIGGER_COUNT）；动作 = 手构 `threshold_adjust`（sentinelKey/direction/adjustPercent）
+ *              （`thresholdOverrides[ZZ_TEST_1052_FILE_GUARD]`）；动作 = 手构 `threshold_adjust`
+ *              （sentinelKey/enterpriseId/direction/adjustPercent）
  *   @output  — 阈值端口收到 proposal；`canWrite` 零调用；内容逐字未变；
  *              不产生该阈值路径的 `file_write_denied` 审计
  *   @degraded— 审计通道未初始化 ⇒ `AuditService.log` 内部 `log.warn` 后跳过，
@@ -53,16 +53,12 @@ function wireProposalPort() {
   return createProposal;
 }
 
-/** 写夹具：2 条 pending ⇒ 本次为第 3 次（MIN_TRIGGER_COUNT=3）⇒ 走 applied 分支（`:517` 门） */
+/** 写只读行业阈值夹具。 */
 function writeFixture(): void {
   mkdirSync(TEST_DIR, { recursive: true });
-  const pending = Array.from({ length: 2 }, () => ({
-    key: TEST_KEY, direction: 'up', applied: false, reason: 'pending fixture（#1052）',
-  }));
   writeFileSync(TEST_PATH, JSON.stringify({
     industry: TEST_INDUSTRY,
     thresholdOverrides: { [TEST_KEY]: { warning: 1.5, critical: 1.2 } },
-    _gaCorrections: pending,
   }, null, 2), 'utf-8');
 }
 
@@ -74,7 +70,7 @@ function thresholdAction(): EvolutionAction {
   return {
     type: 'threshold_adjust',
     reason: 'fixture（#1052 接线取证）',
-    parameter: { sentinelKey: TEST_KEY, direction: 'up', adjustPercent: 5 },
+    parameter: { sentinelKey: TEST_KEY, enterpriseId: 'org-file-guard', direction: 'up', adjustPercent: 5 },
     confidence: 1,
     triggeredAt: new Date().toISOString(),
   };
@@ -107,8 +103,7 @@ describe('#1052 写入门禁接线（穿生产函数 applyEvolutionActions）', 
     const before = readThresholdRaw();
     const createProposal = wireProposalPort();
 
-    const result = applyEvolutionActions([thresholdAction()]);
-    await Promise.resolve();
+    const result = await applyEvolutionActions([thresholdAction()]);
 
     expect(result.applied).toBe(1);
     expect(result.errors).toEqual([]);
@@ -125,8 +120,7 @@ describe('#1052 写入门禁接线（穿生产函数 applyEvolutionActions）', 
     const before = readThresholdRaw();
     wireProposalPort();
 
-    const result = applyEvolutionActions([thresholdAction()]);
-    await Promise.resolve();
+    const result = await applyEvolutionActions([thresholdAction()]);
 
     expect(readThresholdRaw()).toBe(before);
     expect(result.errors).toEqual([]);
@@ -141,8 +135,7 @@ describe('#1052 写入门禁接线（穿生产函数 applyEvolutionActions）', 
     const before = readThresholdRaw();
     wireProposalPort();
 
-    applyEvolutionActions([thresholdAction()]);
-    await Promise.resolve();
+    await applyEvolutionActions([thresholdAction()]);
 
     const rows = AuditService.query('system', { action: 'file_write_denied' });
     expect(rows.some((r) => r.targetId === TEST_PATH)).toBe(false);

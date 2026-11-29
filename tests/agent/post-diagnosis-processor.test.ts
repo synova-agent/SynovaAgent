@@ -9,6 +9,36 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { GraphStoreLike, CommunityReportLike, PostProcessEvents } from '../../src/agent/post-diagnosis-processor';
 
+const orgAdapterDouble = vi.hoisted(() => ({
+  constructor: vi.fn(),
+  afterDiagnosis: vi.fn(async (_orgId: string) => ({
+    correctionsProcessed: 0,
+    factsWritten: 0,
+    ticketsClosed: 0,
+    thresholdsAdjusted: [],
+    errors: [],
+    degraded: false,
+  })),
+}));
+
+vi.mock('@synova/evolution', () => ({
+  OrgAdapter: class {
+    constructor(options: unknown) {
+      orgAdapterDouble.constructor(options);
+    }
+
+    afterDiagnosis(orgId: string) {
+      return orgAdapterDouble.afterDiagnosis(orgId);
+    }
+  },
+}));
+
+vi.mock('../../src/init/engine-context', () => ({ getDatabase: () => ({}) }));
+vi.mock('../../src/l4/agent-memory-store', () => ({ getAgentMemoryStore: () => ({}) }));
+vi.mock('../../src/sentinel/baseline-store', () => ({
+  getBaselineStore: () => ({ record: vi.fn() }),
+}));
+
 // ═══ Mock L4 模块 (避免静态跨层依赖) ═══
 vi.mock('../../src/l4/graph-bridge', () => ({
   createGraphBridge: (store: GraphStoreLike, _teamId: string) => ({
@@ -177,5 +207,20 @@ describe('runPostDiagnosisProcessing — L2 诊断后处理', () => {
     expect(result.errors.some(e => e.includes('CommunityReports'))).toBe(true);
     // EntityResolution 仍尝试执行
     expect(result.autoMerged).toBe(0);
+  });
+
+  it('Given 生产 OrgAdapter 构造, When 诊断后处理, Then 仅注入阈值端口且 l3:null、ticketsClosed=0', async () => {
+    const store = mockGraphStore();
+    const { runPostDiagnosisProcessing } = await loadModule();
+
+    await runPostDiagnosisProcessing(store, 't9', {});
+
+    expect(orgAdapterDouble.constructor).toHaveBeenCalledWith(expect.objectContaining({
+      l3: null,
+      thresholdPort: null,
+    }));
+    const calls = orgAdapterDouble.afterDiagnosis.mock.results;
+    const adaptation = await calls[calls.length - 1].value;
+    expect(adaptation.ticketsClosed).toBe(0);
   });
 });

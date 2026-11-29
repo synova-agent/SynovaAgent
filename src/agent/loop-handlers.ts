@@ -434,7 +434,7 @@ export async function defaultEvolutionHandler(scale: ScaleName): Promise<LoopExe
     }
 
     // 3. 回写进化动作 (D273 applyEvolutionActions)
-    const result = applyEvolutionActions(actions);
+    const result = await applyEvolutionActions(actions);
     const detail = `进化循环 [${scale}]: 聚合信号 ${signals.length} 条 → 进化动作 ${actions.length} 个（applied=${result.applied}, skipped=${result.skipped}）`;
 
     if (result.errors.length > 0) {

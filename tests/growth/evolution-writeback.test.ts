@@ -43,17 +43,13 @@ function wireProposalPort() {
   return createProposal;
 }
 
-/** 写行业阈值夹具；pendingCorrections = 预先累计的 pending 条数（MIN_TRIGGER_COUNT=3） */
-function setupThresholdFixture(pendingCorrections: number): void {
+/** 写行业阈值夹具；单动作直接生成带调整值的人工批准提案。 */
+function setupThresholdFixture(): void {
   mkdirSync(TEST_THRESHOLD_DIR, { recursive: true });
-  const pending = Array.from({ length: pendingCorrections }, () => ({
-    key: TEST_SENTINEL_KEY, direction: 'up', applied: false, reason: 'pending fixture',
-  }));
   writeFileSync(TEST_THRESHOLD_PATH, JSON.stringify({
     industry: TEST_INDUSTRY,
     aggregatedAt: '2026-10-06T00:00:00.000Z',
     thresholdOverrides: { [TEST_SENTINEL_KEY]: { warning: 1.5, critical: 1.1 } },
-    _gaCorrections: pending,
   }, null, 2), 'utf-8');
 }
 
@@ -105,7 +101,7 @@ function memoryLedgerCount(): number {
 describe('K6/0-2 进化回写（总闸）', () => {
   it('正常路径: 同实体 3 次 reject → proposal=1 + 内容逐字不变 + 审计账本行', async () => {
     cleanupThresholdFixture();
-    setupThresholdFixture(2);
+    setupThresholdFixture();
     const before = readFileSync(TEST_THRESHOLD_PATH, 'utf-8');
     const ledgerBefore = memoryLedgerCount();
     const createProposal = wireProposalPort();
@@ -123,7 +119,7 @@ describe('K6/0-2 进化回写（总闸）', () => {
     const actions = processFeedbackSignals(signals);
     expect(actions.some(a => a.type === 'threshold_adjust')).toBe(true);
 
-    const result = applyEvolutionActions(actions);
+    const result = await applyEvolutionActions(actions);
     await vi.waitFor(() => expect(memoryLedgerCount()).toBeGreaterThan(ledgerBefore));
 
     expect(result.errors).toEqual([]);
@@ -134,7 +130,7 @@ describe('K6/0-2 进化回写（总闸）', () => {
       sentinelId: TEST_SENTINEL_KEY,
       warning: 1.58,
       sourceType: 'manual_approved',
-      sourceId: expect.stringMatching(new RegExp(`^feedback:${TEST_SENTINEL_KEY}:`)),
+      sourceId: expect.stringMatching(new RegExp(`^feedback:org-k6:${TEST_SENTINEL_KEY}:${TEST_SENTINEL_KEY}:`)),
     });
     expect(String(createProposal.mock.calls[0][0].reason)).toContain('periodSource=clock');
     expect(readFileSync(TEST_THRESHOLD_PATH, 'utf-8')).toBe(before);
@@ -142,9 +138,9 @@ describe('K6/0-2 进化回写（总闸）', () => {
     db.close();
   });
 
-  it('降级路径: 实体不在任何 thresholds.json ⇒ skipped（applied=0）且不抛', () => {
+  it('降级路径: 实体不在任何 thresholds.json ⇒ skipped（applied=0）且不抛', async () => {
     cleanupThresholdFixture();
-    setupThresholdFixture(2);
+    setupThresholdFixture();
 
     const db = openDb('feedback-missing.db');
     const collector = new FeedbackCollector();
@@ -154,7 +150,7 @@ describe('K6/0-2 进化回写（总闸）', () => {
     const signals = collector.getAggregatedSignals(3);
     expect(signals[0].entityKey).toBe('ZZ_UNKNOWN_SENTINEL');
     const actions = processFeedbackSignals(signals);
-    const result = applyEvolutionActions(actions);
+    const result = await applyEvolutionActions(actions);
 
     expect(result.applied).toBe(0);
     expect(result.skipped).toBeGreaterThan(0);
@@ -163,9 +159,9 @@ describe('K6/0-2 进化回写（总闸）', () => {
     db.close();
   });
 
-  it('边界: <3 次不聚合（未达阈值）', () => {
+  it('边界: <3 次不聚合（未达阈值）', async () => {
     cleanupThresholdFixture();
-    setupThresholdFixture(2);
+    setupThresholdFixture();
 
     const db = openDb('feedback-under.db');
     const collector = new FeedbackCollector();
@@ -175,16 +171,16 @@ describe('K6/0-2 进化回写（总闸）', () => {
     const signals = collector.getAggregatedSignals(3);
     expect(signals).toEqual([]);
 
-    const result = applyEvolutionActions(processFeedbackSignals(signals));
+    const result = await applyEvolutionActions(processFeedbackSignals(signals));
     expect(result.applied).toBe(0);
     expect(result.skipped).toBe(0);
 
     db.close();
   });
 
-  it('边界: 组内实体不唯一（类别级聚合）⇒ entityKey=null，回写侧不猜实体', () => {
+  it('边界: 组内实体不唯一（类别级聚合）⇒ entityKey=null，回写侧不猜实体', async () => {
     cleanupThresholdFixture();
-    setupThresholdFixture(2);
+    setupThresholdFixture();
 
     const db = openDb('feedback-mixed.db');
     const collector = new FeedbackCollector();
@@ -214,9 +210,9 @@ describe('K6/0-2 进化回写（总闸）', () => {
 // ═══════════════════════════════════════════════════════════════════════════
 
 describe('D1197/P0-3: 跨租户写隔离（聚合按企业分组）', () => {
-  it('判据②: 两企业各 2 次同类反馈（各未达阈值 3）⇒ 不产生任何 signal', () => {
+  it('判据②: 两企业各 2 次同类反馈（各未达阈值 3）⇒ 不产生任何 signal', async () => {
     cleanupThresholdFixture();
-    setupThresholdFixture(2);
+    setupThresholdFixture();
 
     const db = openDb('feedback-cross-tenant.db');
     const collector = new FeedbackCollector();
@@ -236,15 +232,15 @@ describe('D1197/P0-3: 跨租户写隔离（聚合按企业分组）', () => {
     const signals = collector.getAggregatedSignals(3);
     expect(signals).toEqual([]);
 
-    const result = applyEvolutionActions(processFeedbackSignals(signals));
+    const result = await applyEvolutionActions(processFeedbackSignals(signals));
     expect(result.applied).toBe(0);
 
     db.close();
   });
 
-  it('企业轴契约: 单企业 3 次 ⇒ 信号携带且仅携带该企业', () => {
+  it('企业轴契约: 单企业 3 次 ⇒ 信号携带且仅携带该企业', async () => {
     cleanupThresholdFixture();
-    setupThresholdFixture(2);
+    setupThresholdFixture();
 
     const db = openDb('feedback-single-tenant.db');
     const collector = new FeedbackCollector();
@@ -264,9 +260,9 @@ describe('D1197/P0-3: 跨租户写隔离（聚合按企业分组）', () => {
     db.close();
   });
 
-  it('防御性不变量: 多企业混组信号（enterpriseId=null）⇒ 拒绝回写（不猜、不写）', () => {
+  it('防御性不变量: 多企业混组信号（enterpriseId=null）⇒ 拒绝回写（不猜、不写）', async () => {
     cleanupThresholdFixture();
-    setupThresholdFixture(2);
+    setupThresholdFixture();
 
     const handBuilt = [{
       key: 'reject:sentinel_alert', decision: 'reject' as const, targetType: 'sentinel_alert' as const,

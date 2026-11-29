@@ -14,7 +14,7 @@
 import { Router, type Request, type Response } from 'express';
 import { createLogger } from '@synova/logger';
 import { type RbacContext } from '../middleware/rbac';
-import { getEvolutionThresholdPort } from '../agent/post-diagnosis-processor';
+import { getEvolutionThresholdPort } from '../agent/threshold-service';
 
 const log = createLogger('routes/evolution');
 // ═══════════════════════════════════════════════════════════════

@@ -19,8 +19,7 @@
  *
  * 契约（铁律 47）
  *   @input   — feedback_log 3 行（同 enterprise_id / decision=reject / target_type=sentinel_alert /
- *              target_id=ZZ_TEST_K6_RUNTIME）+ 夹具 thresholds.json（thresholdOverrides 含该键 +
- *              2 条同键同方向 pending 纠错 ⇒ 第 3 次达 MIN_TRIGGER_COUNT）
+ *              target_id=ZZ_TEST_K6_RUNTIME）+ 只读夹具 thresholds.json（thresholdOverrides 含该键）
  *   @output  — proposal=1、阈值文件逐字不变、`_gaCorrections` 审计行 +1
  *   @degraded— AgentMemoryStore 未初始化 ⇒ logCorrection 打 log.warn 并跳过（本件不断言该路径；
  *              该降级面由 tests/loops/ga-calibration-evolution.test.ts 覆盖）
@@ -55,16 +54,12 @@ function wireProposalPort() {
   return createProposal;
 }
 
-/** 写夹具：pendingCorrections = 预置的 pending 纠错条数（MIN_TRIGGER_COUNT=3 ⇒ 2 条时本次为第 3 次） */
-function setupThresholdFixture(pendingCorrections: number): void {
+/** 写只读行业阈值夹具。 */
+function setupThresholdFixture(): void {
   mkdirSync(TEST_THRESHOLD_DIR, { recursive: true });
-  const pending = Array.from({ length: pendingCorrections }, () => ({
-    key: TEST_SENTINEL_KEY, direction: 'up', applied: false, reason: 'pending fixture',
-  }));
   writeFileSync(TEST_THRESHOLD_PATH, JSON.stringify({
     industry: TEST_INDUSTRY,
     thresholdOverrides: { [TEST_SENTINEL_KEY]: { warning: 1.5, critical: 1.2 } },
-    _gaCorrections: pending,
   }, null, 2), 'utf-8');
 }
 
@@ -118,7 +113,7 @@ afterAll(() => {
 
 describe('K6/0-2 运行时回写（真库 + 注入 feedback_log 行）', () => {
   it('总闸判据: 注入 3 行 reject ⇒ proposal=1 + 内容不变 + 审计账本计数 > 0', async () => {
-    setupThresholdFixture(2);
+    setupThresholdFixture();
     const before = readFileSync(TEST_THRESHOLD_PATH, 'utf-8');
     const ledgerBefore = memoryLedgerCount();
     const createProposal = wireProposalPort();
@@ -142,7 +137,7 @@ describe('K6/0-2 运行时回写（真库 + 注入 feedback_log 行）', () => {
     expect(thresholdAction).toBeDefined();
     expect(thresholdAction?.parameter.sentinelKey).toBe(TEST_SENTINEL_KEY); // 禁止复合键
 
-    const result = applyEvolutionActions(actions);
+    const result = await applyEvolutionActions(actions);
     await vi.waitFor(() => expect(memoryLedgerCount()).toBeGreaterThan(ledgerBefore));
 
     expect(result.errors).toEqual([]);
@@ -153,7 +148,7 @@ describe('K6/0-2 运行时回写（真库 + 注入 feedback_log 行）', () => {
       sentinelId: TEST_SENTINEL_KEY,
       warning: 1.58,
       sourceType: 'manual_approved',
-      sourceId: expect.stringMatching(new RegExp(`^feedback:${TEST_SENTINEL_KEY}:`)),
+      sourceId: expect.stringMatching(new RegExp(`^feedback:org-k6-runtime:${TEST_SENTINEL_KEY}:${TEST_SENTINEL_KEY}:`)),
     });
     expect(String(createProposal.mock.calls[0][0].reason)).toContain('periodSource=clock');
     expect(readFileSync(TEST_THRESHOLD_PATH, 'utf-8')).toBe(before);
@@ -175,8 +170,8 @@ describe('K6/0-2 运行时回写（真库 + 注入 feedback_log 行）', () => {
     db.close();
   });
 
-  it('反例(同进程): 旧生产者语义 entityKey=undefined ⇒ 退回复合键 ⇒ 不匹配配置实体 ⇒ applied=0 且无账本行', () => {
-    setupThresholdFixture(2);
+  it('反例(同进程): 旧生产者语义 entityKey=undefined ⇒ 退回复合键 ⇒ 不匹配配置实体 ⇒ applied=0 且无账本行', async () => {
+    setupThresholdFixture();
     wireProposalPort();
     const ledgerBefore = memoryLedgerCount();
 
@@ -186,6 +181,8 @@ describe('K6/0-2 运行时回写（真库 + 注入 feedback_log 行）', () => {
       decision: 'reject',
       targetType: 'sentinel_alert',
       actorRoles: ['ga'],
+      enterpriseId: 'org-k6-runtime',
+      enterpriseIds: ['org-k6-runtime'],
       count: 3,
       latestTimestamp: new Date().toISOString(),
       targetIds: [TEST_SENTINEL_KEY],
@@ -194,13 +191,16 @@ describe('K6/0-2 运行时回写（真库 + 注入 feedback_log 行）', () => {
     const actions = processFeedbackSignals(legacySignals);
     expect(actions.some(a => a.type === 'threshold_adjust')).toBe(true);
 
-    const result = applyEvolutionActions(actions);
+    const result = await applyEvolutionActions(actions);
     expect(result.applied).toBe(0);
     expect(result.skipped).toBeGreaterThan(0);
 
     // 复合键在真配置里无对应实体 ⇒ 夹具文件零改动、agent_memory 零新增
     const untouched = JSON.parse(readFileSync(TEST_THRESHOLD_PATH, 'utf-8'));
-    expect(untouched._gaCorrections.length).toBe(2);
+    expect(untouched._gaCorrections).toBeUndefined();
+    expect(untouched.thresholdOverrides).toEqual({
+      [TEST_SENTINEL_KEY]: { warning: 1.5, critical: 1.2 },
+    });
     expect(memoryLedgerCount()).toBe(ledgerBefore);
   });
 });

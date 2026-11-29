@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'fs';
 import { resolve, sep } from 'path';
 import { createLogger } from '@synova/logger';
+import { loadSentinels } from '../sentinel/sentinel-loader';
 import type { ThresholdResolution } from '../sentinel/types';
 import type { Actor, ProposalInput } from '../sentinel/threshold-parameter-writer';
 
@@ -57,6 +58,75 @@ export function setThresholdPort(port: ThresholdPort | null): void {
 
 export function getThresholdPort(): ThresholdPort | null {
   return registeredPort;
+}
+
+export interface EvolutionThresholdProposalInput {
+  orgId: string;
+  sentinelId: string;
+  period: string;
+  warning: number;
+  critical: number;
+  sourceType: 'manual_approved';
+  sourceId: string;
+  reason: string;
+  actor: Actor;
+  idempotencyKey: string;
+}
+
+export interface EvolutionThresholdProposalPort {
+  createProposal(
+    input: EvolutionThresholdProposalInput,
+  ): Promise<PortResult<{ proposalId: number; idempotent: boolean }>>;
+  resolve: ThresholdPort['resolve'];
+  listProposals: ThresholdPort['listProposals'];
+}
+
+/**
+ * @input 已注册的 T2 阈值端口与演化动作中的阈值提案字段。
+ * @output 带哨兵定义补全的演化专用端口；未注册时返回 null。
+ * @degraded 定义或指标不存在时返回 404，不写存储。
+ * @authority 仅适配并调用既有 T2 端口，不持 DB、不新增写入口。
+ * @not-here 不批准提案、不写内容文件、不处理 HTTP/RBAC。
+ * @error 哨兵加载异常经 Promise 拒绝交由调用方显式记录。
+ */
+export function getEvolutionThresholdPort(): EvolutionThresholdProposalPort | null {
+  const port = getThresholdPort();
+  if (!port) return null;
+  return {
+    async createProposal(input) {
+      const sentinelId = input.sentinelId.replace(/^sentinel-/, '');
+      const found = loadSentinels().sentinels.find(item => item.manifest.name === sentinelId);
+      if (!found) {
+        return {
+          ok: false,
+          status: 404,
+          code: 'THRESHOLD_DEFINITION_NOT_FOUND',
+          message: `哨兵阈值定义不存在: ${sentinelId}`,
+        };
+      }
+      const metricKey = Object.keys(found.manifest.thresholds)[0];
+      if (!metricKey) {
+        return {
+          ok: false,
+          status: 404,
+          code: 'THRESHOLD_METRIC_NOT_FOUND',
+          message: `哨兵阈值指标不存在: ${sentinelId}`,
+        };
+      }
+      return port.createProposal({
+        ...input,
+        sentinelId,
+        metricKey,
+        defVersion: found.manifest.version,
+      });
+    },
+    resolve(input) {
+      return port.resolve({ ...input, sentinelId: input.sentinelId.replace(/^sentinel-/, '') });
+    },
+    listProposals(input) {
+      return port.listProposals(input);
+    },
+  };
 }
 
 interface CustomerThresholdPair {

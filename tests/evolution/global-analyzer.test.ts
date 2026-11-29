@@ -95,7 +95,7 @@ describe('global-analyzer', () => {
   });
 
   describe('writeIndustryThresholds', () => {
-    it('正常路径: 默认只返回建议，不创建或改写行业阈值文件', () => {
+    it('历史 persist:true 仍只返回建议，CONTENT_WRITE_DISABLED 且不创建或改写行业阈值文件', () => {
       const baseline: IndustryBaseline = {
         industry: TEST_INDUSTRY,
         aggregatedAt: '2026-10-06T00:00:00.000Z',
@@ -112,7 +112,7 @@ describe('global-analyzer', () => {
         ],
       };
 
-      const suggestions = writeIndustryThresholds(TEST_INDUSTRY, baseline);
+      const suggestions = writeIndustryThresholds(TEST_INDUSTRY, baseline, { persist: true });
 
       expect(suggestions).toEqual(baseline.thresholdSuggestions);
       expect(existsSync(TEST_THRESHOLD_PATH)).toBe(false);
