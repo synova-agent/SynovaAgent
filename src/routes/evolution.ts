@@ -14,6 +14,7 @@
 import { Router, type Request, type Response } from 'express';
 import { createLogger } from '@synova/logger';
 import { type RbacContext } from '../middleware/rbac';
+import { getEvolutionThresholdPort } from '../agent/threshold-service';
 
 const log = createLogger('routes/evolution');
 // ═══════════════════════════════════════════════════════════════
@@ -137,15 +138,22 @@ router.post('/api/evolution/proposals/:id/approve', async (req: Request, res: Re
 
     const rvm = new RuleVersionManager(
       memoryStore as unknown as import('@synova/evolution').AgentMemoryStoreLike,
+      getEvolutionThresholdPort(),
     );
 
-    const orgPool = req.body?.orgPool as string[] | undefined;
+    const auth = (req as Request & { auth?: { orgId?: string } }).auth;
+    const orgId = typeof auth?.orgId === 'string' ? auth.orgId.trim() : '';
+    if (!orgId) {
+      log.warn({ code: 'ORG_ID_MISSING', proposalId: id, degraded: true }, '审批缺少租户 — fail-closed');
+      res.status(403).json({ ok: false, code: 'ORG_ID_MISSING', error: '审批需要已认证租户' });
+      return;
+    }
     const proposal = await approveProposal(
       memoryStore as unknown as import('@synova/evolution').AgentMemoryStoreLike,
       id,
       l3,
       rvm,
-      orgPool,
+      [orgId],
     );
 
     if (!proposal) {
@@ -196,8 +204,7 @@ router.post('/api/evolution/proposals/:id/reject', async (req: Request, res: Res
 
 /**
  * 手动触发行业阈值聚合。
- * 聚合结果自动写入 extensions/industries/{name}/thresholds.json，
- * 同时生成 EvolutionProposal 供 GA 审批。
+ * 持久化 EvolutionProposal 供查询和人工审批，但不写阈值内容文件。
  */
 router.post('/api/evolution/aggregate/:industry', async (req: Request, res: Response) => {
   if (!requireEvolutionRbac(req, res)) return;   // D1196/P0-2: 未认证 ⇒ 403 RBAC_DENIED
@@ -218,13 +225,12 @@ router.post('/api/evolution/aggregate/:industry', async (req: Request, res: Resp
       l3,
     );
 
-    // 如果有阈值建议，生成提案
     let proposal = null;
     if (baseline.thresholdSuggestions.length > 0) {
       proposal = await generateThresholdProposal(
         industry,
         baseline.thresholdSuggestions,
-        memoryStore as unknown as import('@synova/evolution').AgentMemoryStoreLike,
+        memoryStore,
       );
     }
 
@@ -236,6 +242,7 @@ router.post('/api/evolution/aggregate/:industry', async (req: Request, res: Resp
         suggestions: baseline.thresholdSuggestions.length,
       },
       proposal,
+      contentWrite: 'disabled',
     });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);

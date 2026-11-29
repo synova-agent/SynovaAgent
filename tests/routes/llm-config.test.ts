@@ -23,7 +23,8 @@ let server: Server;
 let BASE: string;
 let upstream: HttpServer;
 let UPSTREAM_BASE: string;
-let refusedPort: number;
+let resetUpstream: HttpServer;
+let resetUpstreamPort: number;
 let tmpDataDir: string;
 const savedEnv: Record<string, string | undefined> = {};
 
@@ -81,11 +82,11 @@ beforeAll(async () => {
   await new Promise<void>((resolve) => upstream.listen(0, '127.0.0.1', resolve));
   UPSTREAM_BASE = `http://127.0.0.1:${(upstream.address() as AddressInfo).port}`;
 
-  // 拒连端口: 短暂 listen 后关闭，拿到一个空闲端口号
-  const refused = createHttpServer();
-  await new Promise<void>((resolve) => refused.listen(0, '127.0.0.1', resolve));
-  refusedPort = (refused.address() as AddressInfo).port;
-  await new Promise<void>((resolve) => refused.close(() => resolve()));
+  // 连接重置上游: 保持监听并立即销毁连接，避免空闲端口被复用
+  resetUpstream = createHttpServer();
+  resetUpstream.on('connection', socket => socket.destroy());
+  await new Promise<void>((resolve) => resetUpstream.listen(0, '127.0.0.1', resolve));
+  resetUpstreamPort = (resetUpstream.address() as AddressInfo).port;
 
   server = await createServer();
   const addr = server.address();
@@ -96,6 +97,7 @@ beforeAll(async () => {
 afterAll(async () => {
   if (server) server.close();
   if (upstream) upstream.close();
+  if (resetUpstream) resetUpstream.close();
   if (tmpDataDir && tmpDataDir.startsWith(tmpdir())) rmSync(tmpDataDir, { recursive: true, force: true });
   if (savedEnv.SYNOVA_DATA_DIR === undefined) delete process.env.SYNOVA_DATA_DIR;
   else process.env.SYNOVA_DATA_DIR = savedEnv.SYNOVA_DATA_DIR;
@@ -214,8 +216,8 @@ describe('POST /api/llm/test — 上游错误码分类（L2b）', () => {
     expect(body['code']).toBe('INVALID_REQUEST');
   });
 
-  it('连接拒绝 → NETWORK', async () => {
-    const body = await testWithKey(KEY_GOOD, `http://127.0.0.1:${refusedPort}`);
+  it('连接失败（拒绝/重置）→ NETWORK', async () => {
+    const body = await testWithKey(KEY_GOOD, `http://127.0.0.1:${resetUpstreamPort}`);
     expect(body['ok']).toBe(false);
     expect(body['code']).toBe('NETWORK');
   });

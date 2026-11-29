@@ -97,7 +97,7 @@ async function case976(): Promise<Record<string, unknown>> {
 
   const signals = collector.getAggregatedSignals(3);
   const actions = processFeedbackSignals(signals);
-  const applyResult = applyEvolutionActions(actions);
+  const applyResult = await applyEvolutionActions(actions);
   const written = JSON.parse(readFileSync(thresholdPath, 'utf-8')) as Record<string, unknown>;
 
   const out = {

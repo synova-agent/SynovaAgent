@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { RuleVersionManager, type SnapshotEntry, type GradualRolloutInput } from '@synova/evolution';
 
 /**
@@ -32,6 +32,13 @@ function makeMemoryStore() {
   };
 }
 
+function makeThresholdPort() {
+  const createProposal = vi.fn(async (input: Record<string, unknown>) => {
+    return { ok: true as const, value: { proposalId: createProposal.mock.calls.length, idempotent: false } };
+  });
+  return { createProposal };
+}
+
 describe('RuleVersionManager', () => {
   describe('createSnapshot', () => {
     it('无 memoryStore → 返回 null', async () => {
@@ -48,7 +55,7 @@ describe('RuleVersionManager', () => {
       expect(typeof id).toBe('string');
     });
 
-    it('有阈值调整 → 快照包含它们', async () => {
+    it('有阈值调整 → 快照包含它们（fixture 构造生产不可达状态）', async () => {
       const mem = makeMemoryStore();
       mem.remember({
         orgId: 'global', key: 'threshold_F1',
@@ -84,16 +91,15 @@ describe('RuleVersionManager', () => {
   describe('rollbackTo', () => {
     it('不存在的快照 → 返回 errors', async () => {
       const mem = makeMemoryStore();
-      const mgr = new RuleVersionManager(mem);
+      const mgr = new RuleVersionManager(mem, makeThresholdPort());
       const result = await mgr.rollbackTo('snap_does_not_exist');
       expect(result.errors.length).toBeGreaterThanOrEqual(1);
       expect(result.degraded).toBe(true);
     });
 
-    it('创建然后回滚 → 阈值恢复', async () => {
+    it('创建然后回滚（fixture 构造生产不可达状态）→ 阈值经端口生成 proposal，不写 threshold_* 记忆', async () => {
       const mem = makeMemoryStore();
 
-      // 先创建一个含阈值的数据
       mem.remember({
         orgId: 'global', key: 'threshold_F1',
         value: JSON.stringify({ sentinelId: 'F1', orgId: 'org1', newThreshold: { warning: 1.0, critical: 0.5 }, reason: '用户纠错' }),
@@ -101,65 +107,103 @@ describe('RuleVersionManager', () => {
         tags: ['threshold_adjustment', 'F1'], expiresAt: null,
       });
 
-      const mgr = new RuleVersionManager(mem);
+      const port = makeThresholdPort();
+      const mgr = new RuleVersionManager(mem, port);
       const snapId = await mgr.createSnapshot('回滚测试');
       expect(snapId).not.toBeNull();
-
-      // 清空阈值
       mem.forget('global', 'threshold_F1');
 
-      // 回滚
       const result = await mgr.rollbackTo(snapId!);
       expect(result.thresholdsRestored).toBe(1);
-      expect(result.errors.length).toBe(0);
+      expect(result.errors).toEqual([]);
+      expect(result.degraded).toBe(false);
+      expect(port.createProposal).toHaveBeenCalledTimes(1);
+      expect(port.createProposal.mock.calls[0][0]).toMatchObject({
+        orgId: 'org1',
+        sentinelId: 'F1',
+        warning: 1.0,
+        critical: 0.5,
+        sourceType: 'manual_approved',
+        sourceId: `rollback:${snapId}:F1`,
+      });
+      expect(String(port.createProposal.mock.calls[0][0].reason)).toContain('periodSource=clock');
+      expect(mem.recall('org1', 'threshold_F1')).toBeNull();
+    });
 
-      // 验证恢复
-      const restored = mem.recall('global', 'threshold_F1_threshold_F1');
-      // key 变了 (rollback 用 threshold_{sentinelId} 格式写入)，检查实际值
-      const checkKey = mem.recall('org1', 'threshold_F1');
-      expect(checkKey).not.toBeNull();
-      if (checkKey) {
-        const val = JSON.parse(checkKey.value) as { newThreshold: { critical: number } };
-        expect(val.newThreshold.critical).toBe(0.5);
-      }
+    it('端口缺失 → degraded + THRESHOLD_PORT_NOT_WIRED，计数 0 且零 threshold_* 写', async () => {
+      const mem = makeMemoryStore();
+      const mgr = new RuleVersionManager(mem);
+      const snapId = await mgr.createSnapshot('缺端口回滚');
+
+      const result = await mgr.rollbackTo(snapId!);
+
+      expect(result.degraded).toBe(true);
+      expect(result.errors).toContain('THRESHOLD_PORT_NOT_WIRED');
+      expect(result.thresholdsRestored).toBe(0);
+      expect(mem.recall('org1', 'threshold_F1')).toBeNull();
     });
   });
 
   describe('gradualRollout', () => {
-    it('orgPool + percentage → 只影响部分组织', async () => {
+    it('orgPool + percentage → 目标组织各生成 proposal，零 threshold_* 记忆写', async () => {
       const mem = makeMemoryStore();
-      const mgr = new RuleVersionManager(mem);
+      const port = makeThresholdPort();
+      const mgr = new RuleVersionManager(mem, port);
 
       const input: GradualRolloutInput = {
+        snapshotId: 'snap-gradual-40',
         orgPool: ['orgA', 'orgB', 'orgC', 'orgD', 'orgE'],
         percentage: 40,
         thresholds: [{ sentinelId: 'F1', warning: 1.0, critical: 0.5 }],
       };
 
       const affected = await mgr.gradualRollout(input);
-      // 5 * 40% = 2
-      expect(affected.length).toBe(2);
-      expect(affected).toEqual(['orgA', 'orgB']);
+      expect(affected.orgs).toEqual(['orgA', 'orgB']);
+      expect(affected.proposalsCreated).toBe(2);
+      expect(port.createProposal).toHaveBeenCalledTimes(2);
+      for (const [index, orgId] of ['orgA', 'orgB'].entries()) {
+        expect(port.createProposal.mock.calls[index][0]).toMatchObject({
+          orgId,
+          sentinelId: 'F1',
+          sourceType: 'manual_approved',
+          sourceId: 'gradual:snap-gradual-40:F1',
+        });
+        expect(String(port.createProposal.mock.calls[index][0].reason)).toContain('periodSource=clock');
+        expect(mem.recall(orgId, 'threshold_F1')).toBeNull();
+      }
     });
 
-    it('percentage=100 → 影响所有组织', async () => {
+    it('percentage=100 → 所有组织经端口生成 proposal', async () => {
       const mem = makeMemoryStore();
-      const mgr = new RuleVersionManager(mem);
+      const port = makeThresholdPort();
+      const mgr = new RuleVersionManager(mem, port);
 
       const input: GradualRolloutInput = {
+        snapshotId: 'snap-gradual-100',
         orgPool: ['orgA', 'orgB', 'orgC'],
         percentage: 100,
         thresholds: [{ sentinelId: 'F1', warning: 0.8, critical: 0.4 }],
       };
 
       const affected = await mgr.gradualRollout(input);
-      expect(affected.length).toBe(3);
+      expect(affected.orgs).toEqual(['orgA', 'orgB', 'orgC']);
+      expect(affected.proposalsCreated).toBe(3);
+      expect(port.createProposal).toHaveBeenCalledTimes(3);
+      expect(port.createProposal.mock.calls.every(call => call[0].sourceId === 'gradual:snap-gradual-100:F1')).toBe(true);
+      expect(mem.recall('orgA', 'threshold_F1')).toBeNull();
     });
 
-    it('无 memoryStore → 返回空数组', async () => {
-      const mgr = new RuleVersionManager(null);
-      const result = await mgr.gradualRollout({ orgPool: ['orgA'], percentage: 100, thresholds: [] });
-      expect(result).toEqual([]);
+    it('端口缺失 → 返回空数组且不写 threshold_* 记忆', async () => {
+      const mem = makeMemoryStore();
+      const mgr = new RuleVersionManager(mem);
+      const result = await mgr.gradualRollout({
+        snapshotId: 'snap-no-port',
+        orgPool: ['orgA'],
+        percentage: 100,
+        thresholds: [{ sentinelId: 'F1', warning: 0.8, critical: 0.4 }],
+      });
+      expect(result).toEqual({ orgs: [], proposalsCreated: 0 });
+      expect(mem.recall('orgA', 'threshold_F1')).toBeNull();
     });
   });
 

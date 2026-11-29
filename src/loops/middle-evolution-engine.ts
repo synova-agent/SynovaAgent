@@ -2,7 +2,7 @@
  * src/loops/middle-evolution-engine.ts — 中层驱动进化引擎 (D92)
  *
  * Cycle 7: 消费 D93 中层反馈聚合信号, 生成 5 类进化动作:
- *   1. 阈值自动调整 (false alarm flagging ≥3)
+ *   1. 阈值调整提案 (false alarm flagging ≥3，须人工批准)
  *   2. Goal目标公式调整 (same sub-cycle × same type ≥3)
  *   3. 路径排名降级 (same path rejected ≥3)
  *   4. 专家置信度降级 (same expert × breakpoint ≥3)
@@ -19,6 +19,9 @@ import type { AggregatedSignal } from '../growth/feedback-collector';
 import { getAgentMemoryStore } from '../l4/agent-memory-store';
 import { getFileGuard, type FileAccessDecision } from '../security/file-guard';
 import { AuditService } from '../services/audit-service';
+import { getThresholdPort } from '../agent/threshold-service';
+import { loadSentinels } from '../sentinel/sentinel-loader';
+import { systemClock } from '../services/clock';
 
 const log = createLogger('loops/middle-evolution-engine');
 
@@ -85,7 +88,7 @@ export function processFeedbackSignals(signals: AggregatedSignal[]): EvolutionAc
       s.decision === 'reject' && s.targetType === 'sentinel_alert' && s.count >= 3,
     );
     for (const sig of thresholdSignals) {
-      // K6/0-2: 阈值回写必须落到**配置实体**（thresholds.json 的 thresholdOverrides[sentinelKey]）。
+      // K6/0-2: 阈值提案必须定位配置实体；thresholds.json 只用于读取旧值，不再回写。
       // 此前用 sig.key（类别级 decision:target_type:actor_role）当 sentinelKey ⇒ 永远查不到实体
       // ⇒ found=false ⇒ skipped++ ⇒ applied 恒 0 ⇒ loop-3 永远 degraded（总闸关死）。
       // 组内实体不唯一（entityKey=null）时**不猜实体**：显式告警 + 跳过（铁律 24/31，不静默）。
@@ -93,8 +96,7 @@ export function processFeedbackSignals(signals: AggregatedSignal[]): EvolutionAc
       // null=显式"组内实体不唯一" ⇒ 不猜实体。
       const entityKey = sig.entityKey === undefined ? sig.key : sig.entityKey;
       // D1197/P0-3 跨租户写隔离（创始人红线「A 客户不能读 B 客户数据」）：
-      // 阈值配置是**行业级文件**（extensions/industries/*/thresholds.json），没有企业维度；
-      // 因此回写侧的不变量是「**只接受单一企业**的聚合信号」——
+      // 阈值提案写入企业级参数表，因此只接受单一企业的聚合信号。
       //   · enterpriseId === null ⇒ **显式多企业混组**：不猜、不写，log.warn + 跳过
       //   · enterpriseId === undefined ⇒ 早于企业轴的信号生产者（测试替身/旧调用方）⇒ 按旧语义处理
       //   · enterpriseId 为字符串 ⇒ 该企业（聚合侧 GROUP BY enterprise_id 已保证单企业）
@@ -102,7 +104,7 @@ export function processFeedbackSignals(signals: AggregatedSignal[]): EvolutionAc
       if (sig.enterpriseId === null) {
         log.warn(
           { key: sig.key, enterpriseIds: sig.enterpriseIds, count: sig.count },
-          'threshold_adjust 跳过 — 聚合组来自多个企业（enterpriseId=null），拒绝跨租户回写配置',
+          'threshold_adjust 跳过 — 聚合组来自多个企业（enterpriseId=null），拒绝跨租户阈值提案',
         );
         continue;
       }
@@ -116,7 +118,13 @@ export function processFeedbackSignals(signals: AggregatedSignal[]): EvolutionAc
       actions.push({
         type: 'threshold_adjust',
         reason: `哨兵 ${sig.key} 被标注为 false alarm ${sig.count} 次，阈值可能过高`,
-        parameter: { sentinelKey: entityKey, entityKeys: sig.entityKeys, adjustPercent: 5, direction: 'up' },
+        parameter: {
+          sentinelKey: entityKey,
+          entityKeys: sig.entityKeys,
+          enterpriseId: sig.enterpriseId,
+          adjustPercent: 5,
+          direction: 'up',
+        },
         confidence: Math.min(sig.count / 10, 0.9),
         triggeredAt: sig.latestTimestamp,
       });
@@ -358,7 +366,7 @@ import { join } from "path";
 
 const EXTENSIONS_DIR = join(process.cwd(), "extensions", "industries");
 const MAX_CORRECTION_RATIO = 0.3; // ±30% 上限
-const MIN_TRIGGER_COUNT = 3; // 至少 3 次同 key 纠错才触发
+const MIN_TRIGGER_COUNT = 3; // 专家置信度降级沿用同 key 累计 3 次触发
 
 export interface ApplyActionResult {
   applied: number;
@@ -367,16 +375,15 @@ export interface ApplyActionResult {
 }
 
 /**
- * D273: 将 processFeedbackSignals 生成的进化动作回写到行业阈值文件。
+ * D273: 将 processFeedbackSignals 生成的阈值动作写成待批准 proposal。
  *
  * 安全约束:
- *   - 同 key 纠错 ≥3 次才触发
+ *   - 每个 threshold_adjust 动作只创建一条带调整值的提案，由人工批准
  *   - 调整幅度 ≤ ±30%
- *   - 写前备份到 _gaCorrections 数组
- *   - manifest.json 不存在 → 跳过 (degraded)
+ *   - 内容文件逐字不变；端口缺失显式报错且不写记忆审计
  *
  * @param actions — 进化动作列表
- * @returns 回写统计
+ * @returns 所有提案写入完成后解析为动作统计
  */
 /** 专家 manifest 目录 */
 const EXPERT_DIR = join(process.cwd(), "expert");
@@ -412,9 +419,7 @@ function readExpertManifest(expertType: string): Record<string, unknown> | null 
 * @degraded 审计不可用（AuditService 未初始化）⇒ 其内部 `log.warn` 后跳过，
 *   门禁判定**不变**（铁律 24/31：审计失败不改判、也不放行）
 *
-* 覆盖面声明（口径 = `src/` 内，R42 文件数）：本门只覆盖**本文件 3 处写点**；
-*   `src/` 内写原语 **24** 文件，**其余 23 未拦**（同模式仓库范围 99 文件，不属本卡覆盖面）
-*   （CTO 2026-10-08 裁定：覆盖面必须显式声明）。
+* 覆盖面声明：本门只覆盖 expert manifest 写点；阈值动作已改走 proposal，不经文件门。
 */
 function guardWrite(targetPath: string): FileAccessDecision {
   const decision = getFileGuard().canWrite(targetPath);
@@ -463,9 +468,7 @@ function logCorrection(key: string, actionType: string, details: Record<string, 
     const store = getAgentMemoryStore();
     store.remember({
       orgId: "synova",
-      // K6/0-2: 纠错账本键带 `_gaCorrections` 标识 —— 与 thresholds.json / expert manifest
-      // 内的 `_gaCorrections` 数组同源，使**已回写的纠错**可在 agent_memory 侧对账
-      // （总闸可验证：applied 不再恒 0 的证据面）。
+      // `_gaCorrections` 记忆行只承担纠错/提案审计；阈值内容文件不保存计数或提案状态。
       key: `_gaCorrections:${actionType}:${key}:${Date.now()}`,
       value: JSON.stringify({ actionType, ...details }),
       type: "fact",
@@ -482,15 +485,57 @@ function logCorrection(key: string, actionType: string, details: Record<string, 
 
 // ═══ 各类型处理函数 ═══
 
-function applyThresholdAdjust(action: EvolutionAction, result: ApplyActionResult): void {
+async function applyThresholdAdjust(action: EvolutionAction, result: ApplyActionResult): Promise<void> {
   const sentinelKey = action.parameter.sentinelKey as string | undefined;
   const adjustPercent = (action.parameter.adjustPercent as number) || 5;
-  const direction = action.parameter.direction === "up" ? 1 : -1;
+  const direction = action.parameter.direction === "up" ? "up" : "down";
+  const sign = direction === "up" ? 1 : -1;
 
   if (!sentinelKey) { result.skipped++; return; }
-  if (!existsSync(EXTENSIONS_DIR)) { result.skipped++; return; }
+  const orgId = action.parameter.enterpriseId;
+  if (typeof orgId !== 'string' || orgId.trim().length === 0) {
+    result.errors.push('THRESHOLD_ORG_MISSING');
+    result.skipped++;
+    log.warn({ sentinelKey, degraded: true }, 'GA 阈值调整跳过 — 动作缺少 enterpriseId');
+    return;
+  }
+  const port = getThresholdPort();
+  if (!port) {
+    result.errors.push('THRESHOLD_PORT_NOT_WIRED');
+    result.skipped++;
+    log.warn({ orgId, sentinelKey, degraded: true }, 'GA 阈值调整跳过 — 阈值端口未注册，不写内容文件');
+    return;
+  }
+  if (!existsSync(EXTENSIONS_DIR)) {
+    result.errors.push('THRESHOLD_INDUSTRY_DIR_MISSING');
+    result.skipped++;
+    log.warn({ orgId, sentinelKey, path: EXTENSIONS_DIR, degraded: true }, 'GA 阈值调整跳过 — 行业配置目录不存在');
+    return;
+  }
 
-  const industries = readdirSync(EXTENSIONS_DIR, { withFileTypes: true }).filter((d) => d.isDirectory());
+  const industries = readdirSync(EXTENSIONS_DIR, { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const definition = loadSentinels().sentinels.find(item => item.manifest.name === sentinelKey);
+  const metricKeys = Object.keys(definition?.manifest.thresholds ?? {});
+  const explicitMetricKey = action.parameter.metricKey;
+  if (typeof explicitMetricKey === 'string' && explicitMetricKey.trim().length > 0
+    && !metricKeys.includes(explicitMetricKey)) {
+    result.errors.push('THRESHOLD_METRIC_NOT_FOUND');
+    result.skipped++;
+    log.warn({ orgId, sentinelKey, metricKey: explicitMetricKey, metricKeys, degraded: true }, 'GA 阈值调整跳过 — 显式 metricKey 不属于哨兵阈值定义');
+    return;
+  }
+  if ((typeof explicitMetricKey !== 'string' || explicitMetricKey.trim().length === 0) && metricKeys.length > 1) {
+    result.errors.push('THRESHOLD_METRIC_AMBIGUOUS');
+    result.skipped++;
+    log.warn({ orgId, sentinelKey, metricKeys, degraded: true }, 'GA 阈值调整跳过 — 多指标哨兵必须显式携带 metricKey');
+    return;
+  }
+  const metricKey = typeof explicitMetricKey === 'string' && explicitMetricKey.trim().length > 0
+    ? explicitMetricKey
+    : metricKeys[0] ?? sentinelKey;
+  const defVersion = definition?.manifest.version ?? 'unknown';
   let found = false;
 
   for (const industry of industries) {
@@ -506,11 +551,6 @@ function applyThresholdAdjust(action: EvolutionAction, result: ApplyActionResult
 
     const overrides = config.thresholdOverrides as Record<string, unknown> | undefined;
     if (!overrides || !overrides[sentinelKey]) {
-      // K6/缺陷①(CTO 2026-10-08): 原为**静默 continue** —— 目标哨兵在 thresholdOverrides
-      //   无实体时既不 warn 也不计数，只在全行业皆无时落一个笼统的 skipped++ ⇒
-      //   「目标名写错 / 配置漏登记」这种可修问题会**永久静默失效**（违铁律 11/24）。
-      //   ⇒ 逐行业 warn（带行业名便于定位）；**不 push errors**（"本行业无此 key"属正常，
-      //     只有"全行业皆无"才是问题，由下方 !found 分支统一记错误）。
       log.warn(
         { sentinelKey, industry: industry.name },
         "GA 阈值调整跳过：本行业 thresholdOverrides 无此哨兵实体（配置漏登记或哨兵名不符）",
@@ -521,71 +561,71 @@ function applyThresholdAdjust(action: EvolutionAction, result: ApplyActionResult
     const entry = overrides[sentinelKey] as Record<string, number>;
     if (!entry || typeof entry.warning !== "number") continue;
 
-    const corrections = (config._gaCorrections as Array<Record<string, unknown>>) || [];
-    const sameKey = corrections.filter((c) => c.key === sentinelKey && c.direction === action.parameter.direction);
-
-    if (sameKey.length < MIN_TRIGGER_COUNT - 1) {
-      corrections.push({
-        key: sentinelKey, direction: action.parameter.direction, adjustPercent,
-        triggeredAt: action.triggeredAt, applied: false,
-        reason: `pending — ${sameKey.length + 1}/${MIN_TRIGGER_COUNT} corrections needed`,
-      });
-      config._gaCorrections = corrections;
-      const gatePending = guardWrite(thresholdPath); // #1052
-      if (!gatePending.allowed) {
-        result.errors.push(`${industry.name}: 写入被门禁拒绝 — ${gatePending.reason ?? 'unknown'}`);
-        continue;
-      }
-      writeFileSync(thresholdPath, JSON.stringify(config, null, 2), "utf-8");
-      result.skipped++; found = true;
-      logCorrection(sentinelKey, action.type, {
-        direction: action.parameter.direction, adjustPercent, applied: false,
-        pendingCount: sameKey.length + 1, minTriggerCount: MIN_TRIGGER_COUNT,
-      });
-      continue;
-    }
-
-    const count = sameKey.length + 1;
-    const ratio = 1 + direction * (adjustPercent / 100) * (Math.min(count, 3) / 3);
+    const ratio = 1 + sign * (adjustPercent / 100);
     const oldW = entry.warning;
     const oldC = entry.critical;
-    entry.warning = safeAdjust(oldW, ratio);
-    entry.critical = safeAdjust(oldC, ratio);
-    corrections.push({
-      key: sentinelKey, direction: action.parameter.direction, adjustPercent,
-      triggeredAt: action.triggeredAt, applied: true,
-      previousWarning: oldW, previousCritical: oldC,
-      newWarning: entry.warning, newCritical: entry.critical,
-    });
-    config._gaCorrections = corrections;
-      const gateApplied = guardWrite(thresholdPath); // #1052
-      if (!gateApplied.allowed) {
-        result.errors.push(`${industry.name}: 写入被门禁拒绝 — ${gateApplied.reason ?? 'unknown'}`);
-        continue;
+    const warning = safeAdjust(oldW, ratio);
+    const critical = safeAdjust(oldC, ratio);
+    const adjustedAt = systemClock.nowIso();
+    const period = adjustedAt.slice(0, 7);
+    const periodSource = 'clock';
+    const reason = `${action.reason}; 建议由人工批准; adjustedAt=${adjustedAt}; periodSource=${periodSource}`;
+    const sourceId = `feedback:${orgId}:${sentinelKey}:${metricKey}:${period}:${direction}`;
+    found = true;
+
+    try {
+      const outcome = await port.createProposal({
+        orgId,
+        sentinelId: sentinelKey,
+        metricKey,
+        period,
+        warning,
+        critical,
+        sourceType: 'manual_approved',
+        sourceId,
+        defVersion,
+        reason,
+        actor: { id: 'system:evolution', role: 'system' },
+        idempotencyKey: sourceId,
+      });
+      if (!outcome.ok) {
+        result.errors.push(`THRESHOLD_PROPOSAL_FAILED: ${outcome.code}: ${outcome.message}`);
+        log.warn({ orgId, sentinelKey, code: outcome.code, degraded: true }, 'GA 阈值提案写入失败');
+        break;
       }
-    writeFileSync(thresholdPath, JSON.stringify(config, null, 2), "utf-8");
-    log.info({ sentinelKey, industry: industry.name, warning: `${oldW}→${entry.warning}` }, "GA 阈值调整已回写");
-    result.applied++; found = true;
-    logCorrection(sentinelKey, action.type, {
-      direction: action.parameter.direction, adjustPercent, applied: true,
-      previousWarning: oldW, newWarning: entry.warning,
-      previousCritical: oldC, newCritical: entry.critical,
-      industry: industry.name,
-    });
-    // K6/缺陷②(CTO 2026-10-08): 原此处 `break` ⇒ **只调第一个命中行业即退出**。
-    //   实测 `F1_KZ` 存在于 4 个行业的 thresholdOverrides（financial-services /
-    //   general-enterprise / manufacturing / saas-tech）⇒ 原实现每轮**静默漏 3 个行业**。
-    //   同一个哨兵阈值必须跨行业一致 ⇒ 去掉 break，遍历全部行业。
-    //   （幂等性：每个行业各自读-改-写自己的 thresholds.json，互不干扰。）
+      result.applied++;
+      log.info({
+        orgId,
+        sentinelKey,
+        industry: industry.name,
+        proposalId: outcome.value.proposalId,
+        idempotent: outcome.value.idempotent,
+        warning: `${oldW}→${warning}`,
+      }, 'GA 阈值调整提案已创建');
+      logCorrection(sentinelKey, action.type, {
+        direction,
+        adjustPercent,
+        proposal: true,
+        proposalId: outcome.value.proposalId,
+        previousWarning: oldW,
+        newWarning: warning,
+        previousCritical: oldC,
+        newCritical: critical,
+        industry: industry.name,
+        adjustedAt,
+        periodSource,
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      result.errors.push(`THRESHOLD_PROPOSAL_FAILED: ${msg}`);
+      log.warn({ err: msg, orgId, sentinelKey, degraded: true }, 'GA 阈值提案写入异常');
+    }
+    break;
   }
 
   if (!found) {
-    // K6/缺陷①(CTO 2026-10-08): 全行业皆无该实体 ⇒ 可见性兑现（原为静默 skipped++）。
-    //   ⚠️ 契约保持：**不 push errors** —— 既有用例「降级路径: 实体不在任何 thresholds.json
-    //   ⇒ skipped（applied=0）且不抛」断言 `errors === []`，该语义已冻结，不得擅自改变。
-    //   ⇒ 可见性由上方逐行业 `log.warn` 承担（铁律 11 的 log 面）。
     log.warn(
-      { sentinelKey, industries: industries.length },
+      { orgId, sentinelKey, industries: industries.length },
       "GA 阈值调整未命中任何行业——哨兵名不符或配置全行业漏登记（本次 skipped，不抛错）",
     );
     result.skipped++;
@@ -741,7 +781,7 @@ function applyDiagnosisCalibrationReview(action: EvolutionAction, result: ApplyA
 
 // ═══ 主入口: 按类型分发 ═══
 
-export function applyEvolutionActions(actions: EvolutionAction[]): ApplyActionResult {
+export async function applyEvolutionActions(actions: EvolutionAction[]): Promise<ApplyActionResult> {
   const result: ApplyActionResult = { applied: 0, skipped: 0, errors: [] };
 
   if (!actions || actions.length === 0) return result;
@@ -750,7 +790,7 @@ export function applyEvolutionActions(actions: EvolutionAction[]): ApplyActionRe
     try {
       switch (action.type) {
         case "threshold_adjust":
-          applyThresholdAdjust(action, result);
+          await applyThresholdAdjust(action, result);
           break;
         case "goal_formula_tweak":
           applyGoalFormulaTweak(action, result);

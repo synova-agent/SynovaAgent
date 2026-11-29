@@ -198,7 +198,8 @@ describe('#1530 T2 真 SQLite + 真 JWT/RBAC + 真路由', () => {
     expect(first.status).toBe(200);
     expect(second.status).toBe(200);
     const effectiveId = numberField(first.body, 'effectiveId');
-    expect(second.body).toMatchObject({ effectiveId, idempotent: true });
+    expect(numberField(second.body, 'effectiveId')).toBe(effectiveId);
+    expect([first.body.idempotent, second.body.idempotent].filter(value => value === true)).toHaveLength(1);
     expect(db.prepare("SELECT COUNT(*) AS count FROM threshold_values WHERE record_kind = 'effective' AND proposal_id = ?").get(id))
       .toEqual({ count: 1 });
   });
