@@ -288,7 +288,7 @@ describe('#1530 T3 停运行期阈值内容回写', () => {
       memory.remember({
         orgId: 'global',
         key: `score_${i}`,
-        value: JSON.stringify({ sentinelId: 'ai-ecosystem-fit', score: 1 }),
+        value: JSON.stringify({ sentinelId: 'F1_KZ', score: 1 }),
         type: 'enterprise_fact',
         confidence: 1,
         source: 'test',
@@ -337,7 +337,36 @@ describe('#1530 T3 停运行期阈值内容回写', () => {
       expect(listBody.ok).toBe(true);
       expect(listBody.proposals).toContainEqual(expect.objectContaining({ id: proposalId, status: 'pending' }));
 
-      const approveResponse = await fetch(`${baseUrl}/api/evolution/proposals/${encodeURIComponent(proposalId)}/approve`, {
+      const manualProposalId = 'manual-tenant-check';
+      getAgentMemoryStore(db).remember({
+        orgId: 'global',
+        key: `proposal_${manualProposalId}`,
+        value: JSON.stringify({
+          id: manualProposalId,
+          type: 'threshold_adjustment',
+          title: 'tenant check',
+          description: '',
+          industry: TEST_INDUSTRY,
+          changes: [{
+            sentinelId: 'ai-ecosystem-fit',
+            from: { warning: 1, critical: 1 },
+            to: { warning: 1.05, critical: 1.05 },
+          }],
+          risk: 'low',
+          impactEstimate: { orgCount: 1, sentinelIds: ['ai-ecosystem-fit'] },
+          evidence: '',
+          status: 'pending',
+          createdAt: FIXED_NOW,
+          updatedAt: FIXED_NOW,
+        }),
+        type: 'enterprise_fact',
+        confidence: 0.8,
+        source: 'test',
+        tags: ['proposal', TEST_INDUSTRY, 'pending'],
+        expiresAt: null,
+      });
+
+      const approveResponse = await fetch(`${baseUrl}/api/evolution/proposals/${encodeURIComponent(manualProposalId)}/approve`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ orgPool: ['attacker-org'] }),
@@ -345,7 +374,7 @@ describe('#1530 T3 停运行期阈值内容回写', () => {
       const approveBody = await approveResponse.json() as { ok: boolean; proposal: { id: string; status: string } };
       expect(approveResponse.status).toBe(200);
       expect(approveBody.ok).toBe(true);
-      expect(approveBody.proposal).toMatchObject({ id: proposalId, status: 'approved' });
+      expect(approveBody.proposal).toMatchObject({ id: manualProposalId, status: 'approved' });
       const orgRows = db.prepare(
         "SELECT COUNT(*) AS count FROM threshold_values WHERE org_id = ? AND record_kind = 'proposal'",
       ).get('org-a') as { count: number };
