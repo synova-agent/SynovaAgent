@@ -28,7 +28,7 @@ documents:
     path: docs/synova/coordination/编码指令-首片目标结果回验闭环-20261128.md
     status: active
     owner: CTO
-    note: "首片 DEV DOC v1.7（v1.4 关卡 A 五轮通过；v1.5 U12；v1.6 解除 U12；v1.7 关闭 U6/U10/U11 派单硬前置，契约/写集/验收零变更）：目标→决定→行动→结果回验→链式召回，单目标单经营面；写集含 decision-capture 扩字段、outcome-verification（④c）、goal-navigation-service/port、queryNodesStrict、workspace-data 4 端点；零迁移/零 UI；时间注入 Clock；U6=#1537、U10 开工令原文已钉入、U11=方案 A（L2 接缝→captureDecision，不声称 §4.4 ③，③ 服务化另票）；sha256 3ADB9F022CF187CAB5248FF0B573373A5B6FE20D03BA12AA0B380BC73197EE52（75557 B）。"
+    note: "首片 DEV DOC v1.8（v1.4 关卡 A 五轮通过；v1.5 U12；v1.6 解除 U12；v1.7 关闭 U6/U10/U11；v1.8 修正 B12 与 §5.5 冲突，契约零变更）：目标→决定→行动→结果回验→链式召回，单目标单经营面；写集含 decision-capture 扩字段、outcome-verification（④c）、goal-navigation-service/port、queryNodesStrict、workspace-data 4 端点；零迁移/零 UI；时间注入 Clock；U6=#1537、U10 已钉入、U11=方案 A（L2 接缝→captureDecision，不声称 §4.4 ③）；**B12：内部"不存在"⇒503，404 仅由端口严格读决定**；sha256 40B8AF22765E9AED0F9CD713E6EF6FC5D01447EC8ECF1332172B3F9D052DB159（76188 B）。"
 
   - id: DOC-1520-01
     type: devdoc

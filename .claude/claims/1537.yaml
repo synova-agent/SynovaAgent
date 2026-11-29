@@ -5,4 +5,4 @@ writeset:
 done:
   - verify: bash scripts/doc-system/check-doc-truth.sh
   - verify: bash scripts/doc-system/doc-registry-gate.sh
-note: "#1537 首片 DEV DOC v1.7：关闭 U6（Issue #1537）/U10（开工令原文钉入 Issue）/U11（③ 落法方案 A：L2 接缝→captureDecision，不声称 §4.4 ③，③ 服务化另票）；契约/写集/验收零变更。"
+note: "#1537 首片 DEV DOC v1.8：B12/§5.5 冲突裁定以 §5.5 为准（内部不存在⇒503，404 仅由端口严格读决定）；契约/写集/验收零变更。"
