@@ -321,8 +321,8 @@ router.get('/tickets/:id/decisions', (req: Request, res: Response) => {
 //   409 { ok: false, error: 'ILLEGAL_TRANSITION', from, to } — 白名单外迁移（含终态/同态）
 //   503 { ok: false, degraded: true, error }          — db 不可用（degraded 传播链终点）
 //
-// 🔴 K12-08 C3（创始人 2026-10-11 裁）：`to === 'resolved'` = 「哨兵发现 → 工单关闭时的人工裁决」
-//   ⇒ 它是**唯一**允许写决策台账 ④ 的用户动作（宪章 §4.4「③ 是唯一允许写 ④ 的角色」）。
+// 🔴 两类允许写决策台账 ④ 的用户动作：工单关闭（此处）/ 目标处形成决定，
+//   均经同一 `captureDecision`；本路由不直写 ④。
 //   落账经 L2 接缝 `recordDecision`（**不在这里直写 ④**）；落账失败**不阻断**工单迁移
 //   （迁移已成功，台账是旁路资产）——但必 log.warn ＋ `X-Ledger-Recorded: false` 响应头，
 //   降级显式可见（铁律 24/31），不静默吞。

@@ -19,6 +19,7 @@ import {
 } from '../../src/sentinel/metric-observations-writer';
 import {
   getMetricObservation,
+  listMetricObservations,
   type MetricObservationRow,
 } from '../../src/sentinel/metric-observations-reader';
 
@@ -162,5 +163,33 @@ describe('metric_observations 四键读回（#1431 T1）', () => {
       duplicate: true,
     });
     expect(getMetricObservation(db, keyFor('org-a', { metricId: 'idem-metric' }))?.value).toBe(7);
+  });
+});
+
+describe('#1537 listMetricObservations 多期只读', () => {
+  it('按 period 倒序返回同指标多期，并应用 limit；空结果为 []', () => {
+    for (const [period, value] of [['2026-09', 8], ['2026-12', 18], ['2026-10', 12]] as const) {
+      writeMetricObservation(db, baseInput({ metricId: 'list-metric', period, value }));
+    }
+    writeMetricObservation(db, baseInput({ metricId: 'other-metric', period: '2026-11', value: 99 }));
+    const rows = listMetricObservations(db, {
+      orgId: 'org-a', objectId: 'obj-1', metricId: 'list-metric', limit: 2,
+    });
+    expect(rows.map(row => [row.period, row.value])).toEqual([['2026-12', 18], ['2026-10', 12]]);
+    expect(listMetricObservations(db, {
+      orgId: 'org-a', objectId: 'obj-1', metricId: 'no-rows', limit: 10,
+    })).toEqual([]);
+  });
+
+  it('查询失败抛 READ_FAILED，不返回空数组', () => {
+    const bare = new Database(':memory:');
+    try {
+      const err = catchError(() => listMetricObservations(bare, {
+        orgId: 'org-a', objectId: 'obj-1', metricId: 'list-metric', limit: 10,
+      }));
+      expect(err.code).toBe('READ_FAILED');
+    } finally {
+      bare.close();
+    }
   });
 });

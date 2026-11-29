@@ -1,8 +1,31 @@
 writeset:
   - .claude/claims/1537.yaml
-  - docs/authority/DOCS-REGISTRY.yaml
-  - docs/synova/coordination/编码指令-首片目标结果回验闭环-20261128.md
+  - src/agent/goal-navigation-service.ts
+  - src/deploy/goal-navigation-port.ts
+  - src/sentinel/outcome-verification.ts
+  - tests/sentinel/outcome-verification.test.ts
+  - tests/l4/decision-capture-goal-anchor.test.ts
+  - tests/deploy/goal-navigation-port.test.ts
+  - tests/routes/goal-experience.integration.test.ts
+  - tests/adapters/sqlite-graph-store.strict-query.test.ts
+  - src/l4/decision-capture.ts
+  - src/sentinel/metric-observations-reader.ts
+  - src/growth/goal-types.ts
+  - src/growth/proposal-engine.ts
+  - src/adapters/sqlite-graph-store.ts
+  - src/routes/workspace-data.ts
+  - src/routes/sentinel.ts
+  - src/deploy/bootstrap.ts
+  - tests/routes/workspace-goal-creation.integration.test.ts
+  - tests/sentinel/metric-observations-reader.test.ts
+  - tests/security/rbac-all-routes.test.ts
 done:
-  - verify: bash scripts/doc-system/check-doc-truth.sh
-  - verify: bash scripts/doc-system/doc-registry-gate.sh
-note: "#1537 首片 DEV DOC v1.8：B12/§5.5 冲突裁定以 §5.5 为准（内部不存在⇒503，404 仅由端口严格读决定）；契约/写集/验收零变更。"
+  - verify: npx vitest run tests/sentinel/outcome-verification.test.ts tests/sentinel/metric-observations-reader.test.ts tests/l4/decision-capture-goal-anchor.test.ts tests/deploy/goal-navigation-port.test.ts tests/routes/goal-experience.integration.test.ts
+  - verify: npx vitest run tests/contract/time-injection.test.ts tests/contract/clock-injection.test.ts
+  - verify: npx vitest run tests/l4/decision-capture-single-entry.test.ts
+  - verify: npx vitest run tests/security/rbac-all-routes.test.ts
+  - verify: npx vitest run tests/adapters/sqlite-graph-store.strict-query.test.ts
+  - verify: SYNO_CI=1 bash scripts/check-architecture.sh
+  - verify: npx tsc --noEmit && bash scripts/check-as-any.sh
+  - verify: npx vitest run tests/routes/workspace-goal-creation.integration.test.ts tests/routes/workspace-data.test.ts tests/sentinel/metric-observations*.test.ts
+note: "#1537 首片后端实现：严格按 DEV DOC v1.7 §4–§9（验收口径以 v1.8 的 B12 修正为准：内部不存在⇒503）；零迁移/零 UI/阈值零变更；不自我合并，停待 CTO 验收与独立复核。"

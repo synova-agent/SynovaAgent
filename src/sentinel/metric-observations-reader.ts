@@ -5,9 +5,8 @@
  *   · DEV DOC v2（Issue #1431 评论 13555）§4 写集 ＋ §7 验收 5（两用户同企业读同一 `id`；跨 org 为空）；
  *   · CTO 放行（评论 13556）：只放行 T1；旧链 `metric-readings-reader.ts` **零改动**。
  *
- * 覆盖面（本卡边界，逐字）:
- *   **只做"四键精确读回"一个原语**（`(orgId, objectId, metricId, period)` ⇒ 单行或 null）。
- *   趋势/聚合/时间窗/多对象列表**不在本卡**（v2 §6：T2/T3 另票）。
+ * 覆盖面：四键精确读回（单行或 null）；#1537 追加同对象同指标的多期列表读。
+ *   趋势/聚合/时间窗/多对象列表仍不在本文件职责内。
  *
  * 契约（铁律 47）:
  *   @input    db —— better-sqlite3 Database（表须已由 `reconcileSchema` 建好，迁移 007）；
@@ -83,6 +82,47 @@ export function getMetricObservation(
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
     throw new MetricObservationError('READ_FAILED', `metric_observations 读回失败: ${message}`, {
+      phase: 'read',
+      retryable: true,
+    });
+  }
+}
+
+export interface MetricObservationListQuery {
+  orgId: string;
+  objectId: string;
+  metricId: string;
+  limit: number;
+}
+
+const LIST_SQL = `SELECT
+  id, org_id, object_id, metric_id, period, value, unit, def_version, run_id,
+  source_type, source_id, evidence_ref, observed_at, degraded, created_at
+FROM metric_observations
+WHERE org_id = @orgId
+  AND object_id = @objectId
+  AND metric_id = @metricId
+ORDER BY period DESC
+LIMIT @limit`;
+
+/**
+ * 按指标列出多期观测，period 倒序；查询失败抛 READ_FAILED，绝不以空数组冒充。
+ */
+export function listMetricObservations(
+  db: Database.Database,
+  query: MetricObservationListQuery,
+): MetricObservationRow[] {
+  assertMetricObservationKey({ ...query, period: 'list' });
+  if (!Number.isInteger(query.limit) || query.limit <= 0) {
+    throw new MetricObservationError('VALIDATION', 'limit 必须是正整数', {
+      phase: 'validate', retryable: false, field: 'limit',
+    });
+  }
+  try {
+    return db.prepare(LIST_SQL).all(query) as MetricObservationRow[];
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    throw new MetricObservationError('READ_FAILED', `metric_observations 多期读回失败: ${message}`, {
       phase: 'read',
       retryable: true,
     });

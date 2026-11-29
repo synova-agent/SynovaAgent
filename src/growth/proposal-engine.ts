@@ -165,6 +165,8 @@ export interface GoalCreationOverrides {
   unit?: string;
   /** 指标名（缺省 '目标达成'） */
   metricName?: string;
+  /** ④a 指标身份（可选，旧调用行为不变） */
+  metricId?: string;
 }
 
 /**
@@ -175,7 +177,7 @@ export interface GoalCreationOverrides {
  * @param proposal - 已选路径的 Proposal
  * @param store - GraphBridge 实例
  * @param audit - AuditStore 实例
- * @param opts - 可选。目标值/单位/指标名覆盖（见 GoalCreationOverrides）
+ * @param opts - 可选。目标值/单位/指标名/指标身份覆盖（见 GoalCreationOverrides）
  * @returns 生成的 Goal ID 列表（**实体 id**；图节点 id 为 `node-<uuid>`，二者不同）
  * @degraded 无降级：store 抛错 → log.error + 抛 `生成 Goal 失败: <msg>`
  *   （**刻意不改**：把创建失败伪装成成功会直接毁掉 V1 的判别力）
@@ -239,6 +241,7 @@ export function generateGoalFromProposal(
       ? new Date(new Date(proposal.timeline.confirmedAt).getTime() + 90 * 24 * 60 * 60 * 1000).toISOString()
       : new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(),
     metrics: [{
+      metricId: opts?.metricId,
       metricName: opts?.metricName ?? '目标达成',
       currentValue: 0,
       targetValue: opts?.targetValue ?? 100,
