@@ -224,7 +224,7 @@ router.post('/api/evolution/aggregate/:industry', async (req: Request, res: Resp
       proposal = await generateThresholdProposal(
         industry,
         baseline.thresholdSuggestions,
-        memoryStore as unknown as import('@synova/evolution').AgentMemoryStoreLike,
+        memoryStore,
       );
     }
 
