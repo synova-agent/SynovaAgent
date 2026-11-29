@@ -13,6 +13,7 @@ import LeftPanel from './components/LeftPanel';
 import CenterPanel from './components/CenterPanel';
 import ScanContainer from './components/ScanContainer';
 import DshRunContainer from './components/DshRunContainer';
+import GoalExperienceView from './components/GoalExperienceView';
 import RightPanel from './components/RightPanel';
 import ResizeHandle from './components/ResizeHandle';
 import CommandPalette from './components/CommandPalette';
@@ -179,7 +180,9 @@ const App: React.FC = () => {
             ? <ScanContainer />
             : activeView === 'dsh'
               ? <DshRunContainer />
-              : <CenterPanel />
+              : activeView === 'goal'
+                ? <GoalExperienceView />
+                : <CenterPanel />
         }</main>
         {rightPanelOpen && (
           <ResizeHandle side="right" panelWidth={rightPanelWidth} onWidthChange={handleRightResize} />

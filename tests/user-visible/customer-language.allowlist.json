@@ -1783,5 +1783,236 @@
     "text": "fetch_failed",
     "why": "R2-09 规则误命中：EmptyReason 是内部原因键（非客户可见文案；客户文案取 EMPTY_REASON_VIEW，逐字来自词典 §4.2）",
     "lineHint": 81
+  },
+  {
+    "path": "electron-renderer/src/components/GoalDecisionForm.tsx",
+    "rule": "R2-09",
+    "text": "adjust_action",
+    "why": "#1541【非客户面】E2 决定类型协议值；页面显示“调整行动”，协议值不作客户文案直出",
+    "lineHint": 32
+  },
+  {
+    "path": "electron-renderer/src/components/GoalExperienceView.tsx",
+    "rule": "R2-09",
+    "text": "metric_identity",
+    "why": "#1541【非客户面】E1 missingLinks 协议判别值；页面映射为“未绑定指标身份”",
+    "lineHint": 30
+  },
+  {
+    "path": "electron-renderer/src/components/GoalExperienceView.tsx",
+    "rule": "R2-09",
+    "text": "sentinel_binding_not_wired",
+    "why": "#1541【非客户面】E1 missingLinks 协议判别值；页面映射为“预警未绑定”",
+    "lineHint": 31
+  },
+  {
+    "path": "electron-renderer/src/components/GoalExperienceView.tsx",
+    "rule": "R2-09",
+    "text": "goal_decomposition_not_wired",
+    "why": "#1541【非客户面】E1 missingLinks 协议判别值；页面映射为“目标分解未接入”",
+    "lineHint": 32
+  },
+  {
+    "path": "electron-renderer/src/components/GoalExperienceView.tsx",
+    "rule": "R2-04",
+    "text": "DEPT_REQUIRED",
+    "why": "#1541【非客户面】本地必填校验结构化错误码；只进 data-error-code，不作客户文案直出",
+    "lineHint": 77
+  },
+  {
+    "path": "electron-renderer/src/components/GoalExperienceView.tsx",
+    "rule": "R2-08",
+    "text": "DEPT_REQUIRED",
+    "why": "#1541【非客户面】本地必填校验结构化错误码；只进 data-error-code，不作客户文案直出",
+    "lineHint": 77
+  },
+  {
+    "path": "electron-renderer/src/components/GoalVerificationPanel.tsx",
+    "rule": "R2-09",
+    "text": "no_reading",
+    "why": "#1541【非客户面】E4 gaps 协议判别值；页面映射为“本期无读数”",
+    "lineHint": 55
+  },
+  {
+    "path": "electron-renderer/src/components/GoalVerificationPanel.tsx",
+    "rule": "R2-09",
+    "text": "value_missing",
+    "why": "#1541【非客户面】E4 gaps 协议判别值；页面映射为“读数值缺失”",
+    "lineHint": 56
+  },
+  {
+    "path": "electron-renderer/src/components/GoalVerificationPanel.tsx",
+    "rule": "R2-09",
+    "text": "basis_missing",
+    "why": "#1541【非客户面】E4 gaps 协议判别值；页面映射为“依据读数缺失”",
+    "lineHint": 57
+  },
+  {
+    "path": "electron-renderer/src/components/GoalVerificationPanel.tsx",
+    "rule": "R2-09",
+    "text": "not_established",
+    "why": "#1541【非客户面】E4 attribution 协议判别值；页面显示“引用可回放 ≠ 因果”",
+    "lineHint": 80
+  },
+  {
+    "path": "electron-renderer/src/lib/goal-experience.ts",
+    "rule": "R2-09",
+    "text": "adjust_action",
+    "why": "#1541【非客户面】GoalDecisionKind 协议类型与运行时形状校验，不进入渲染",
+    "lineHint": 4
+  },
+  {
+    "path": "electron-renderer/src/lib/goal-experience.ts",
+    "rule": "R2-09",
+    "text": "adjust_target",
+    "why": "#1541【非客户面】GoalDecisionKind 协议类型与运行时形状校验，不进入渲染",
+    "lineHint": 4
+  },
+  {
+    "path": "electron-renderer/src/lib/goal-experience.ts",
+    "rule": "R2-09",
+    "text": "pending_review",
+    "why": "#1541【非客户面】决定状态协议类型与运行时形状校验，不进入渲染",
+    "lineHint": 82
+  },
+  {
+    "path": "electron-renderer/src/lib/goal-experience.ts",
+    "rule": "R2-16",
+    "text": "verified",
+    "why": "#1541【非客户面】决定状态协议类型与运行时形状校验，不进入渲染",
+    "lineHint": 82
+  },
+  {
+    "path": "electron-renderer/src/lib/goal-experience.ts",
+    "rule": "R2-09",
+    "text": "not_established",
+    "why": "#1541【非客户面】E4 attribution 协议类型与运行时形状校验，不进入渲染",
+    "lineHint": 107
+  },
+  {
+    "path": "electron-renderer/src/lib/goal-experience.ts",
+    "rule": "R2-12",
+    "text": "outcome-verdict/v1",
+    "why": "#1541【非客户面】outcome-verdict/v1 协议类型与运行时形状校验，不进入渲染",
+    "lineHint": 108
+  },
+  {
+    "path": "electron-renderer/src/lib/goal-experience.ts",
+    "rule": "R2-09",
+    "text": "goal.metrics[]",
+    "why": "#1541【非客户面】响应形状错误定位路径，不进入成功数据或客户文案",
+    "lineHint": 294
+  },
+  {
+    "path": "electron-renderer/src/lib/goal-experience.ts",
+    "rule": "R2-16",
+    "text": ".degraded",
+    "why": "#1541【非客户面】响应形状错误定位路径，不进入成功数据或客户文案",
+    "lineHint": 310
+  },
+  {
+    "path": "electron-renderer/src/lib/goal-experience.ts",
+    "rule": "R2-09",
+    "text": ".observed.value",
+    "why": "#1541【非客户面】响应形状错误定位路径，不进入成功数据或客户文案",
+    "lineHint": 381
+  },
+  {
+    "path": "electron-renderer/src/lib/goal-experience.ts",
+    "rule": "R2-09",
+    "text": ".comparison.delta",
+    "why": "#1541【非客户面】响应形状错误定位路径，不进入成功数据或客户文案",
+    "lineHint": 387
+  },
+  {
+    "path": "electron-renderer/src/lib/goal-experience.ts",
+    "rule": "R2-09",
+    "text": "evidence.readings[]",
+    "why": "#1541【非客户面】响应形状错误定位路径，不进入成功数据或客户文案",
+    "lineHint": 430
+  },
+  {
+    "path": "electron-renderer/src/lib/goal-experience.ts",
+    "rule": "R2-04",
+    "text": "NETWORK_ERROR",
+    "why": "#1541【非客户面】loader 结构化错误码；只进 data-error-code，不作客户文案直出",
+    "lineHint": 499
+  },
+  {
+    "path": "electron-renderer/src/lib/goal-experience.ts",
+    "rule": "R2-08",
+    "text": "NETWORK_ERROR",
+    "why": "#1541【非客户面】loader 结构化错误码；只进 data-error-code，不作客户文案直出",
+    "lineHint": 499
+  },
+  {
+    "path": "electron-renderer/src/lib/goal-experience.ts",
+    "rule": "R2-04",
+    "text": "INVALID_JSON",
+    "why": "#1541【非客户面】loader 结构化错误码；只进 data-error-code，不作客户文案直出",
+    "lineHint": 505
+  },
+  {
+    "path": "electron-renderer/src/lib/goal-experience.ts",
+    "rule": "R2-08",
+    "text": "INVALID_JSON",
+    "why": "#1541【非客户面】loader 结构化错误码；只进 data-error-code，不作客户文案直出",
+    "lineHint": 505
+  },
+  {
+    "path": "electron-renderer/src/lib/goal-experience.ts",
+    "rule": "R2-08",
+    "text": "响应不是合法 JSON：",
+    "why": "#1541【非客户面】loader 响应解析失败诊断，不是成功数据或客户结论",
+    "lineHint": 505
+  },
+  {
+    "path": "electron-renderer/src/lib/goal-experience.ts",
+    "rule": "R2-04",
+    "text": "HTTP_",
+    "why": "#1541【非客户面】缺服务端 code 时的结构化错误码前缀；只进 data-error-code",
+    "lineHint": 509
+  },
+  {
+    "path": "electron-renderer/src/lib/goal-experience.ts",
+    "rule": "R2-08",
+    "text": "HTTP_",
+    "why": "#1541【非客户面】缺服务端 code 时的结构化错误码前缀；只进 data-error-code",
+    "lineHint": 509
+  },
+  {
+    "path": "electron-renderer/src/lib/goal-experience.ts",
+    "rule": "R2-16",
+    "text": "degraded",
+    "why": "#1541【非客户面】E1 降级字段名与运行时形状校验，不进入渲染",
+    "lineHint": 520
+  },
+  {
+    "path": "electron-renderer/src/lib/goal-experience.ts",
+    "rule": "R2-04",
+    "text": "INVALID_RESPONSE",
+    "why": "#1541【非客户面】loader 结构化错误码；只进 data-error-code，不作客户文案直出",
+    "lineHint": 525
+  },
+  {
+    "path": "electron-renderer/src/lib/goal-experience.ts",
+    "rule": "R2-08",
+    "text": "INVALID_RESPONSE",
+    "why": "#1541【非客户面】loader 结构化错误码；只进 data-error-code，不作客户文案直出",
+    "lineHint": 525
+  },
+  {
+    "path": "electron-renderer/src/lib/goal-experience.ts",
+    "rule": "R2-08",
+    "text": "GET",
+    "why": "#1541【非客户面】只读端点方法协议值，不进入渲染",
+    "lineHint": 536
+  },
+  {
+    "path": "electron-renderer/src/lib/goal-experience.ts",
+    "rule": "R2-08",
+    "text": "POST",
+    "why": "#1541【非客户面】写入端点方法协议值，不进入渲染",
+    "lineHint": 561
   }
 ]
