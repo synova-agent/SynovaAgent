@@ -2236,3 +2236,9 @@ documents:
     status: draft
     owner: CTO
     note: "#1481 T5b 任务卡，所属 B2（收尾）：minHeight=500 时左栏内容 503 > 面板 409.6、overflow:hidden 且不滚，本次分析入口被裁 17.2 DIP 且中心点命中状态栏。要求矮窗下左栏可滚动、入口完整可见且可点击、展开态零变化；只改 LeftPanel.tsx，若必须动 global.css 则停（CTO 裁定欠账，B2 已合时未含此条）。"
+  - id: DOC-1541-01
+    type: devdoc
+    path: docs/synova/coordination/编码指令-1541-首片UI-20261125.md
+    status: draft
+    owner: CTO
+    note: "#1541 首片 §7-G 桌面 UI 任务卡（主线 CTO 转入，本线统筹）：只消费 E1-E4 ＋ 既有 goals 列表端点，不改后端。CTO 已核：字段不缺（GoalExperience/GoalVerification/GoalReading 覆盖全部 UI 面）；渲染层对目标面零命中（ActiveView 无 goal）⇒ 属新建视图。含 §8-1 跨线契约冲突（导航冻结 vs 新入口，待裁定）、§8-2 时间源；§5.3 三联对账（页面==API==库）与 §5.4 六条失败面。"
