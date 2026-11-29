@@ -100,6 +100,28 @@ export interface DecisionCorrection {
   reason?: string;
 }
 
+export type GoalDecisionKind = 'adjust_action' | 'adjust_target' | 'stop' | 'observe';
+
+export interface GoalDecisionAction {
+  text: string;
+  owner: string;
+  dueAt?: string | null;
+}
+
+export interface GoalDecisionExpectation {
+  metricId: string;
+  period: string;
+  comparator: 'gte' | 'lte' | 'eq';
+  target: number;
+  tolerance: number;
+}
+
+export interface GoalDecisionBasis {
+  metricId: string;
+  period: string;
+  value: number | null;
+}
+
 /** 决策输入（向后兼容：既有调用只给 nodeId/userId/action/reason 仍然成立） */
 export interface DecisionInput {
   nodeId: string;
@@ -119,6 +141,13 @@ export interface DecisionInput {
   review?: DecisionReview;
   /** 结构化修正声明（action='modified' 时必须给，否则判静默改正） */
   correction?: DecisionCorrection;
+  goalId?: string;
+  orgId?: string;
+  decisionKind?: GoalDecisionKind;
+  actions?: GoalDecisionAction[];
+  expected?: GoalDecisionExpectation;
+  basis?: GoalDecisionBasis;
+  reviewAt?: string;
 }
 
 /**
@@ -157,6 +186,13 @@ export interface DecisionLedgerRow {
   gaps?: string[];
   /** 落账时间（ISO） */
   at: string;
+  goalId?: string;
+  orgId?: string;
+  decisionKind?: GoalDecisionKind;
+  actions?: GoalDecisionAction[];
+  expected?: GoalDecisionExpectation;
+  basis?: GoalDecisionBasis;
+  reviewAt?: string;
 }
 
 /**
@@ -197,6 +233,8 @@ export interface DecisionResult {
   recorded: boolean;
   /** 写入的决策边类型（recorded=true 时在场） */
   edgeType?: string;
+  /** 新建决策边 id（recorded=true 时在场） */
+  edgeId?: string;
   /** 失败原因（recorded=false 时在场；静默修改时带 code=SILENT_MODIFICATION） */
   error?: string;
   /** 落账行（recorded=true 时在场）—— 五要素 ＋ 复核 ＋ 回流留痕 */
@@ -317,7 +355,7 @@ function nextRowId(prefix: string, at: string): string {
  *           decision — 决策输入；五要素（谁/岗位/上下文/产出/预设版本）可选，
  *                      缺省项**显式**记进 row.gaps（不静默补齐）
  *           options  — 宿主注入端口（台账回读面 / 预设包再生成端口）
- *   @output DecisionResult — recorded=true 时带 row（台账一行）＋ edgeType；
+ *   @output DecisionResult — recorded=true 时带 row（台账一行）＋ edgeType/edgeId；
  *           不合格行触发回流时带 reflowed=true ＋ presetVersion（新一轮版本）
  *   @degraded 端口缺失 ⇒ 能力降级但**显式可见**（priorSource / reflowed / row.gaps）；
  *           任何 catch ⇒ log.warn ＋ degraded:true ＋ 错误进 errors[]（铁律 24/31，禁静默吞）
@@ -338,9 +376,11 @@ export function captureDecision(
   const errors: string[] = [];
   try {
     // ── 1. 节点存在性（既有语义不变；节点不在 ⇒ 不落账，失败由返回值显式表达） ──
-    const node = store.queryNodes(NodeType.OUTCOME_RISK, { id: decision.nodeId }, graph)
-      .concat(store.queryNodes(NodeType.ACTIVITY_GOVERNANCE /* ONTOLOGY-MIGRATION: NodeType.ACTIVITY_GOVERNANCE has no direct match. Using activity/governance (strategic alignment). */, { id: decision.nodeId }, graph))
-      .concat(store.queryNodes(NodeType.OUTCOME_FINANCIAL /* ONTOLOGY-MIGRATION: NodeType.OUTCOME_FINANCIAL -> outcome/financial or resource/money? Context-dependent. */, { id: decision.nodeId }, graph));
+    const node = decision.goalId === decision.nodeId
+      ? store.queryNodes('GOAL', { goalId: decision.nodeId }, graph)
+      : store.queryNodes(NodeType.OUTCOME_RISK, { id: decision.nodeId }, graph)
+        .concat(store.queryNodes(NodeType.ACTIVITY_GOVERNANCE /* ONTOLOGY-MIGRATION: NodeType.ACTIVITY_GOVERNANCE has no direct match. Using activity/governance (strategic alignment). */, { id: decision.nodeId }, graph))
+        .concat(store.queryNodes(NodeType.OUTCOME_FINANCIAL /* ONTOLOGY-MIGRATION: NodeType.OUTCOME_FINANCIAL -> outcome/financial or resource/money? Context-dependent. */, { id: decision.nodeId }, graph));
 
     if (node.length === 0) {
       return { recorded: false, error: `节点 ${decision.nodeId} 不存在` };
@@ -406,6 +446,13 @@ export function captureDecision(
       correctsRowId: decision.action === 'modified' ? prior?.rowId : undefined,
       fingerprint,
       at,
+      ...(decision.goalId !== undefined ? { goalId: decision.goalId } : {}),
+      ...(decision.orgId !== undefined ? { orgId: decision.orgId } : {}),
+      ...(decision.decisionKind !== undefined ? { decisionKind: decision.decisionKind } : {}),
+      ...(decision.actions !== undefined ? { actions: decision.actions } : {}),
+      ...(decision.expected !== undefined ? { expected: decision.expected } : {}),
+      ...(decision.basis !== undefined ? { basis: decision.basis } : {}),
+      ...(decision.reviewAt !== undefined ? { reviewAt: decision.reviewAt } : {}),
       ...(gaps.length > 0 ? { gaps } : {}),
       ...(decision.correction !== undefined ? { correction: decision.correction } : {}),
     };
@@ -428,7 +475,7 @@ export function captureDecision(
 
     // ── 5. 落账（**全仓唯一写入点**：台账行随决策边一起落，五要素在 props.ledger 里） ──
     const edgeType = edgeTypeOf(decision.action, reflowed);
-    store.createEdge(edgeType, row.who, decision.nodeId, 1, {
+    const edgeId = store.createEdge(edgeType, row.who, decision.nodeId, 1, {
       reason: decision.reason ?? '',
       modifiedProps: decision.modifiedProps !== undefined ? JSON.stringify(decision.modifiedProps) : '',
       timestamp: at,
@@ -442,6 +489,7 @@ export function captureDecision(
     return {
       recorded: true,
       edgeType,
+      edgeId,
       row,
       priorSource,
       ...(reflowed ? { reflowed: true, presetVersion: nextPresetVersion } : {}),

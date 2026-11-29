@@ -129,7 +129,7 @@ async function proposeAndSelect(
   expect(proposalId).not.toBe('');
 
   const selected = await call(base, 'POST', `/api/workspace/proposals/${proposalId}/select`, {
-    token, body: { pathIndex, targetValue, unit: '%' },
+    token, body: { pathIndex, targetValue, unit: '%', metricId: 'hiring.headcount_ontime' },
   });
   expect(selected.status).toBe(200);
   const goalId = str(pick(selected.body, 'data'), 'goalId');
@@ -218,6 +218,8 @@ describe('#1322 V1 · 提方向 → 三选一 → 选定 ⇒ GOAL 落图（真 H
     expect(mine).toHaveLength(1);
     expect(mine[0].orgId).toBe(ORG_A);
     expect(mine[0].targetValue).toBe(15);
+    const stored = judgeDb?.prepare("SELECT json_extract(props, '$.metrics[0].metricId') AS metricId FROM graph_nodes WHERE type = 'GOAL' AND json_extract(props, '$.goalId') = ?").get(goalId) as { metricId?: string } | undefined;
+    expect(stored?.metricId).toBe('hiring.headcount_ontime');
     // 真库主键是 node-<uuid>；实体 id 只在 props（#1322 B1 的语义锚）
     expect(mine[0].nodeId).not.toBe(goalId);
     expect(mine[0].nodeId.startsWith('node-')).toBe(true);

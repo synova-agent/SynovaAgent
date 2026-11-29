@@ -10,6 +10,12 @@
  *   GET    /api/workspace/:deptId/alerts       — 部门告警（受免打扰过滤）
  *   GET    /api/workspace/:deptId/next-action  — 推荐下一步行动
  *   PUT    /api/workspace/goals/:goalId/target — 调整 Goal 目标值
+ *   GET    /api/workspace/goals/:goalId/experience — 目标详情只读模型
+ *   POST   /api/workspace/goals/:goalId/decisions — 目标处形成决定
+ *   POST   /api/workspace/goals/:goalId/readings — 登记人工结果读数
+ *   POST   /api/workspace/goals/:goalId/decisions/:rowId/verification — 追加结果回验
+ *   POST   /api/workspace/proposals             — 提方向
+ *   POST   /api/workspace/proposals/:proposalId/select — 选定并生成 Goal
  *   POST   /api/workspace/proposals/:proposalId/reject — 拒绝 Proposal
  *   PUT    /api/workspace/alerts/:id/dismiss   — 消除告警
  *
@@ -58,6 +64,13 @@ import { selectPath, confirmByGa, updateProposalStatus, getProposal } from '../g
 import { generateProposalFromDiagnosis, generateGoalFromProposal, startProposalExecution } from '../growth/proposal-engine';
 import type { GraphBridgeLike, AuditStoreLike, Goal } from '../growth/goal-types';
 import type { ActiveGoal } from '../growth/workspace-types';
+import {
+  getGoalNavigationPort,
+  type GoalDecisionInput,
+  type GoalNavigationPort,
+  type GoalNavResult,
+  type GoalReadingInput,
+} from '../agent/goal-navigation-service';
 
 const log = createLogger('routes/workspace-data');
 const router = Router();
@@ -156,6 +169,27 @@ function requireOrgId(req: Request, res: Response): { rbac: RbacContext; orgId: 
     return undefined;
   }
   return { rbac, orgId };
+}
+
+function requireNavigationPort(res: Response): GoalNavigationPort | undefined {
+  const port = getGoalNavigationPort();
+  if (port) return port;
+  log.warn({ code: 'NAVIGATION_PORT_NOT_WIRED' }, '目标导航端口未装配');
+  res.status(503).json({ ok: false, code: 'NAVIGATION_PORT_NOT_WIRED', error: '目标导航端口未装配' });
+  return undefined;
+}
+
+function sendNavigationFailure(
+  res: Response,
+  result: Extract<GoalNavResult<unknown>, { ok: false }>,
+): void {
+  log.warn({ code: result.code, httpStatus: result.httpStatus, error: result.message }, '目标导航请求失败');
+  res.status(result.httpStatus).json({
+    ok: false,
+    code: result.code,
+    error: result.message,
+    ...(result.errors ? { errors: result.errors } : {}),
+  });
 }
 
 /**
@@ -553,6 +587,7 @@ interface SelectPathRequestBody {
   targetValue?: unknown;
   unit?: unknown;
   metricName?: unknown;
+  metricId?: unknown;
 }
 
 function asStringArray(value: unknown): string[] {
@@ -656,6 +691,7 @@ router.post('/api/workspace/proposals/:proposalId/select', (req: Request, res: R
     }
     const unit = typeof body.unit === 'string' && body.unit.trim().length > 0 ? body.unit.trim() : undefined;
     const metricName = typeof body.metricName === 'string' && body.metricName.trim().length > 0 ? body.metricName.trim() : undefined;
+    const metricId = typeof body.metricId === 'string' && body.metricId.trim().length > 0 ? body.metricId.trim() : undefined;
 
     // 同租户校验：不存在 / 非本租户 **同码同形**（404），不泄漏存在性
     const proposal = getProposal(proposalId, graphStore, WORKSPACE_GRAPH);
@@ -679,6 +715,7 @@ router.post('/api/workspace/proposals/:proposalId/select', (req: Request, res: R
       targetValue,
       unit,
       metricName,
+      metricId,
     });
     startProposalExecution(proposalId, goalIds, graphStore, workspaceAuditStore, WORKSPACE_GRAPH);
 
@@ -698,6 +735,104 @@ router.post('/api/workspace/proposals/:proposalId/select', (req: Request, res: R
     const msg = err instanceof Error ? err.message : String(err);
     log.error({ err: msg, proposalId: req.params.proposalId, orgId: auth.orgId }, '选定失败');
     res.status(503).json({ ok: false, code: 'GOAL_CREATE_FAILED', error: msg, degraded: true });
+  }
+});
+
+router.get('/api/workspace/goals/:goalId/experience', async (req: Request, res: Response) => {
+  const auth = requireOrgId(req, res);
+  if (!auth) return;
+  const port = requireNavigationPort(res);
+  if (!port) return;
+  try {
+    const result = await port.readExperience({ orgId: auth.orgId, goalId: String(req.params.goalId) });
+    if (!result.ok) {
+      sendNavigationFailure(res, result);
+      return;
+    }
+    res.status(200).json({
+      ok: true,
+      degraded: result.degraded === true,
+      errors: result.errors ?? [],
+      data: result.data,
+    });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    log.warn({ code: 'GRAPH_UNAVAILABLE', err: message }, '目标详情读取异常');
+    res.status(503).json({ ok: false, code: 'GRAPH_UNAVAILABLE', error: message, degraded: true });
+  }
+});
+
+router.post('/api/workspace/goals/:goalId/decisions', async (req: Request, res: Response) => {
+  const auth = requireOrgId(req, res);
+  if (!auth) return;
+  const port = requireNavigationPort(res);
+  if (!port) return;
+  try {
+    const result = await port.recordDecision({
+      orgId: auth.orgId,
+      goalId: String(req.params.goalId),
+      actor: { userId: auth.rbac.userId, role: auth.rbac.role },
+      decision: req.body as GoalDecisionInput,
+    });
+    if (!result.ok) {
+      sendNavigationFailure(res, result);
+      return;
+    }
+    res.status(201).json({ ok: true, data: result.data });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    log.warn({ code: 'DECISION_WRITE_FAILED', err: message }, '目标决定写入异常');
+    res.status(503).json({ ok: false, code: 'DECISION_WRITE_FAILED', error: message, degraded: true });
+  }
+});
+
+router.post('/api/workspace/goals/:goalId/readings', async (req: Request, res: Response) => {
+  const auth = requireOrgId(req, res);
+  if (!auth) return;
+  const port = requireNavigationPort(res);
+  if (!port) return;
+  try {
+    const result = await port.recordReading({
+      orgId: auth.orgId,
+      goalId: String(req.params.goalId),
+      actor: { userId: auth.rbac.userId },
+      reading: req.body as GoalReadingInput,
+    });
+    if (!result.ok) {
+      sendNavigationFailure(res, result);
+      return;
+    }
+    res.status(result.data.written ? 201 : 200).json({ ok: true, data: result.data });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    log.warn({ code: 'READING_WRITE_FAILED', err: message }, '目标读数写入异常');
+    res.status(503).json({ ok: false, code: 'READING_WRITE_FAILED', error: message, degraded: true });
+  }
+});
+
+router.post('/api/workspace/goals/:goalId/decisions/:rowId/verification', async (req: Request, res: Response) => {
+  const auth = requireOrgId(req, res);
+  if (!auth) return;
+  const port = requireNavigationPort(res);
+  if (!port) return;
+  try {
+    const body = req.body as { alternativeExplanations?: unknown } | undefined;
+    const result = await port.verifyDecision({
+      orgId: auth.orgId,
+      goalId: String(req.params.goalId),
+      rowId: String(req.params.rowId),
+      actor: { userId: auth.rbac.userId },
+      explanation: body?.alternativeExplanations as string[],
+    });
+    if (!result.ok) {
+      sendNavigationFailure(res, result);
+      return;
+    }
+    res.status(201).json({ ok: true, data: { verification: result.data } });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    log.warn({ code: 'VERIFICATION_WRITE_FAILED', err: message }, '目标回验写入异常');
+    res.status(503).json({ ok: false, code: 'VERIFICATION_WRITE_FAILED', error: message, degraded: true });
   }
 });
 
