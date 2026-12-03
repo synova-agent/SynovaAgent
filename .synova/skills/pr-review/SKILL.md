@@ -40,7 +40,7 @@ G4 边界：租户来源须 `req.auth`（body/query 取租户 = 阻塞）；出�
 - 声称"测试通过" → 自己跑 `vitest run --changed`；声称"门禁过" → 看 bypass.log 是否落窗（D331 对账）
 
 ### ④ 门禁自洽
-- PR 是否动了门禁脚本（pre-commit/check-*/synova-commit）？→ 改门禁的 PR 额外加载 ctrl-tower-change 技能逐模式核对
+- PR 是否动了门禁脚本（pre-commit/check-*/commit-msg/pre-push/hooks）？→ 改门禁的 PR 额外加载 ctrl-tower-change 技能逐模式核对
 - PR 是否动 scripts/audit/？→ 直接拒绝并转 K3（红线，违反 = 事故）
 
 ### ⑤ 输出结构化审查结论

@@ -1,12 +1,12 @@
 ---
 name: ctrl-tower-change
-description: 控制塔脚本变更模式库（含 Windows 模式）——改 scripts/control-tower|workflow|hooks、pre-commit-check.sh、check-*.sh、synova-commit、git hooks，或写 subprocess/PATH/UTF-8 脚本与测试时使用。门禁是最高风险变更：改错 = 全线误拦/漏拦。历史：D328-D335 P0 级事故一半在控制塔；D313-D316 跨平台全程踩坑。
+description: 控制塔脚本变更模式库（含 Windows 模式）——改 scripts/control-tower|workflow|hooks、pre-commit-check.sh、check-*.sh、commit-msg/pre-push 钩子、git hooks，或写 subprocess/PATH/UTF-8 脚本与测试时使用。门禁是最高风险变更：改错 = 全线误拦/漏拦。历史：D328-D335 P0 级事故一半在控制塔；D313-D316 跨平台全程踩坑。
 ---
 
 # ctrl-tower-change — 控制塔脚本变更模式库（含 Windows 模式）
 
 ## 使用时机
-改任何门禁／工作流脚本（`pre-commit-check.sh`、`check-*.sh`、`synova-commit`、hooks、`scripts/workflow/`、`scripts/hooks/`），或写涉及 subprocess／PATH／UTF-8 的测试。**A、B 两部分都要过**（跨平台是硬要求）。
+改任何门禁／工作流脚本（`pre-commit-check.sh`、`check-*.sh`、`commit-msg-check.sh`、`pre-push-check.sh`、hooks、`scripts/workflow/`、`scripts/hooks/`），或写涉及 subprocess／PATH／UTF-8 的测试。**A、B 两部分都要过**（跨平台是硬要求）。
 
 ## A. 门禁模式（6 条）
 
@@ -14,7 +14,7 @@ description: 控制塔脚本变更模式库（含 Windows 模式）——改 scr
 ```
 exit 0 = 检查通过 ｜ exit 1 = 检查发现问题（业务阻断）｜ exit 2 = 检查本身执行失败/降级（同样阻断，绝不与通过混同）
 ```
-- 禁 `|| true` 吞崩溃（D329 P2-5：`synova-commit:367` 裸 python3 ＋ `|| true` 连崩溃都吞）
+- 禁 `|| true` 吞崩溃（D329 P2-5：`synova-commit:367` 裸 python3 ＋ `|| true` 连崩溃都吞 —— 该脚本已退役，此处只作历史锚点）
 - 禁 `command -v` 只探存在性不探可用性（D328 P1-1：损坏 shim 静默漏拦）→ 探测后必须试运行或三态区分
 - 新 export 的门禁能力必须接线 ＋ 测试（D329 P2-2：`resolver --session` 零调用方）
 
@@ -42,7 +42,7 @@ pre-commit 超时 = 用户被迫 `--no-verify` = 门禁链全线失效（V4.5.1�
 ### A5 测试注入与沙箱（既有 `*.test.sh` 惯例）
 - 环境变量注入覆盖真实路径（如 `SYNO_SKILLS_SRC`／`--home`），测试**零真实目录零网络**
 - `mktemp` 沙箱 ＋ `trap` 清理；断言三态 exit code ＋ 输出点名
-- 含**生产接线检查**：grep 新脚本名在 pre-commit／synova-commit 中被调用（铁律 0-2 WIRE CHECK）
+- 含**生产接线检查**：grep 新脚本名在 pre-commit／hooks 中被调用（铁律 0-2 WIRE CHECK）
 - 命名 `*.test.sh` 放 `tests/control-tower/`，头注释写覆盖矩阵（正常／降级／边界）
 
 ### A6 改完验收链（缺一步 = 自检不完整）

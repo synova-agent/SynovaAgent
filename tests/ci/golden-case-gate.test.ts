@@ -84,3 +84,78 @@ describe('D300 夹具完整性 — 黄金案例 fixture', () => {
     }
   });
 });
+
+/**
+ * #1490 / PR #1491 · 本地门禁精简契约
+ *
+ * Founder 裁定（2026-12-03）：原型期只保留简单有效门禁；本地多余检查与控制塔旧实现
+ * 要**实际清理**，不能把「退出流程」冒充「已删除」。本组断言把"清理后的形状"钉成机器判据：
+ *   · 默认快跑集 = 主树保护 / 冲突标记 / Secrets（3 组），`--full` 另加 3 组
+ *   · 三条本地入口（pre-commit / pre-push / commit-msg）**不得**再引用任何已退役治理入口
+ *   · install-hooks 只装三个钩子，且包装器 exec 并透传退出码（判定即阻断）
+ *   · 核心 CI 仍是唯一权威，且不得引用本地门禁脚本
+ */
+describe('#1490 本地门禁精简契约（默认三条快检 + 显式 --full）', () => {
+  const preCommit = readFile('scripts/pre-commit-check.sh');
+  const prePush = readFile('scripts/pre-push-check.sh');
+  const commitMsg = readFile('scripts/commit-msg-check.sh');
+  const installHooks = readFile('scripts/install-hooks.sh');
+  const coreGates = readFile('.gitea/workflows/core-gates.yml');
+
+  /** 已随 #1490 退役的治理入口（本地三条入口都不得再指向它们） */
+  const RETIRED = [
+    'claim_store',
+    'merge_writeset_gate',
+    'resolve-commit-brief',
+    'brief_parser',
+    'check-brief-parseable',
+    'synova-commit',
+    'verify-parallel',
+    'probe-line-signals',
+    'check-merge-conditions',
+    'task-start.sh',
+  ];
+
+  it('默认快跑集 = 主树保护／冲突标记／Secrets，且提供显式 --full', () => {
+    expect(preCommit).toContain('main-tree-guard.sh');
+    expect(preCommit).toContain('check-conflict-markers.sh');
+    expect(preCommit).toContain('check-secrets.sh');
+    expect(preCommit).toContain('--full');
+    // 组横幅真值（AGENTS.md「pre-commit 组数＝指针」的同一口径）：
+    // 默认 3 组 + --full 追加 3 组 = 6
+    expect((preCommit.match(/── 组 [0-9]+:/g) ?? []).length).toBe(6);
+  });
+
+  it('三条本地入口都不再引用已退役治理入口（禁把退出流程冒充已删除）', () => {
+    for (const [name, body] of [
+      ['pre-commit-check.sh', preCommit],
+      ['pre-push-check.sh', prePush],
+      ['commit-msg-check.sh', commitMsg],
+    ] as const) {
+      for (const retired of RETIRED) {
+        expect(body, `${name} 仍引用已退役入口 ${retired}`).not.toContain(retired);
+      }
+    }
+  });
+
+  it('pre-push 只做 Secrets 与全仓冲突标记（旧同步/账本/写集检查不复活）', () => {
+    expect(prePush).toContain('check-secrets.sh');
+    expect(prePush).toContain('check-conflict-markers.sh');
+    expect(prePush).toContain('--all');
+  });
+
+  it('install-hooks 只装 pre-commit/commit-msg/pre-push，且包装器 exec 透传退出码', () => {
+    const hooks = (installHooks.match(/^install_hook "([a-z-]+)"/gm) ?? []).map((line) =>
+      line.replace(/^install_hook "|"$/g, ''),
+    );
+    expect(hooks.sort()).toEqual(['commit-msg', 'pre-commit', 'pre-push']);
+    expect(installHooks).toContain('exec bash');
+  });
+
+  it('核心 CI 仍是唯一权威：core-gates 不调用任何本地门禁脚本', () => {
+    expect(coreGates).toContain('pull_request_target');
+    expect(coreGates).not.toContain('scripts/pre-commit-check.sh');
+    expect(coreGates).not.toContain('scripts/pre-push-check.sh');
+    expect(coreGates).not.toContain('scripts/commit-msg-check.sh');
+  });
+});

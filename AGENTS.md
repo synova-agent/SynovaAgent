@@ -241,11 +241,11 @@
   · 判据面 = 受信预检 ｜ 类型 ｜ 构建 ｜ Secrets ｜ 契约测试 ＋ 受影响测试（由 `scripts/ci/core-tests.sh` 执行）
   · 零有效回归／零断言 ⇒ 红；结果不可解析 ⇒ 判不了（`2`）；受信输入在同 PR 内变更 ⇒ 先判 `cannot judge`（**不以本 PR 自证**，处置按裁定 v1.0）
 【提交端 · 本地软提示】`bash scripts/pre-commit-check.sh` —— 组数以脚本 `── 组 N:` 横幅为准；**不是 CI 阻断腿、不进必需 context**
-【旧门 · 仅手动】`.gitea/workflows/local-gates.yml` 只保留 `workflow_dispatch`：**不再随 PR／push 自动触发、不再阻断、不再是必需 context**（旧步骤保留，复现器自检为 report-only，裁 409）
+【旧门】`.gitea/workflows/local-gates.yml` 已删除（#1490／PR #1491）；core-gates 是唯一工程质量权威，不存在第二条聚合门。
 【独立审计】仅由创始人／CTO／任务明确要求触发，不是普通任务硬性前置；结论写任务卡／Issue／PR 评论，**不生成审计报告文件**。禁止自审；`scripts/audit/**` 归 K3 专属，**任何人禁碰**；审计标准不得由被审方编写。
 ```
 🔴 **分支保护只挂这一条必需 context**；改 workflow `name:` 或 job `name:` ＝ 改合并门名 ⇒ 与平台设置同步改。
-🔴 **旧口径只作历史**：「`local-gates / gates (...)` 是必需 context」「`SYNO_CI=1` 时转硬阻断」两说均已过期，不得再据此判断「PR 能不能合」。
+🔴 **旧口径只作历史**：「`local-gates / gates (...)` 是必需 context」「`SYNO_CI=1` 时转硬阻断」两说均已过期；`local-gates.yml` 已删除，不得再据此判断「PR 能不能合」。
 🔴 **判据三态退出码**：`0` 通过 ｜ `1` 真红（业务阻断）｜ **`2` 环境/检查自身失败**。
 🔴 **判据必须给"改坏确实红"的原始输出 ＋ 具体失败点**（不是笼统 exit 1）。
 🔴 **门禁须有判别力自检**（含信号量 == 0 ⇒ **exit 2** —— **禁把"看不见"当"没问题"**）。
@@ -309,14 +309,12 @@
 ## 12. 提交与 PR 纪律
 
 ```
-· **Conventional Commits**（`commit-msg` 强制）
+· **Conventional Commits**（`commit-msg` 本地提示，不阻断）
 · **一条 PR 只做一件事** ｜ 交付类 PR 正文写 `Closes #N`
 · **SHA 取 `merge_commit`（不是 head）** ｜ **一切现状钉 SHA，禁钉分支名**
 · 🔴 **量真值用 `git show <ref>:` / `git ls-tree <ref>`，禁 `ls` / 工作树**
 · 🔴 **合并判据（#1551 收缩）**：`core-gates / core (pull_request_target)` **绿且 pending=0** ＋ CTO 看**实际 diff 与行为证据**。日常**不再要求**四条件机器凭证（零写集重叠／独立复核／串行改由真实冲突与人工判断处理）；写集声明类检查只报告。
-  ⇒ `bash scripts/control-tower/check-merge-conditions.sh --pr <N>` 转 **manual / report-only**：**仅显式需要时手动跑，不作合并门**，不进 PR 正文门槛。因 `scripts/control-tower/probe-line-signals.ts` 仍在调用它 ⇒ **文件保留、不删除**（#1551 §3.5；命令示例：`grep -n "check-merge-conditions" scripts/control-tower/probe-line-signals.ts`）。
-· 🔴 **回执三信号**（判据通过率／例外清单／在飞数）—— **机器算，不靠人记**：
-     `npx tsx scripts/control-tower/probe-line-signals.ts --line <线|--all>`（末行 LINE-SIGNALS；无 tsx 用 `node --experimental-strip-types`）
+  ⇒ 四条件机器凭证脚本（`check-merge-conditions.sh`）与三信号探针（`probe-line-signals.ts`）**已随 #1490／PR #1491 删除**，不再"保留"，也不作合并门。
 ```
 
 ---

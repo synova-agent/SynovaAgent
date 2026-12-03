@@ -8,7 +8,7 @@
 #
 # 职责:
 #   1. 识别 git stash / checkout / reset / revert / merge / clean / restore / switch
-#   2. stash → ban 提示（替代方案: baseline-check.sh / worktree / synova-commit）
+#   2. stash → ban 提示（替代方案: baseline-check.sh / worktree / git commit）
 #   3. git 操作 → 打开写窗口（hook-git-guard.sh），让写 hook 跳过仓库内写文件
 #   4. --post → 关闭窗口
 #
@@ -79,7 +79,7 @@ if [ "$IS_STASH" -eq 1 ]; then
   echo "   替代方案:"
   echo "   1) 查看基线:   bash scripts/control-tower/baseline-check.sh"
   echo "   2) 隔离工作区: git worktree add ../synova-wt-<任务名> <branch>"
-  echo "   3) 保存进度:   先 git commit（走 synova-commit），不要 stash"
+  echo "   3) 保存进度:   先 git commit，不要 stash"
   echo "   说明: 本次命令执行期间 hook 已跳过所有仓库内写文件（含 checkpoint/memory/state）"
   git_op_enter stash "$COMMAND" 2>/dev/null || true
   exit 0

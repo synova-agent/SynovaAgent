@@ -63,7 +63,7 @@
 
 - `docs/INDEX.md` — 2026-06-14 旧索引（agent 时代）
 - `AGENTS.md` / `CLAUDE.md` / `LOOP.md` — Agent 操作手册（技术权威，机器门禁保护）
-- `docs/synova/DASHBOARD-CN.md` — 任务看板（`scripts/control-tower/gen-task-board.py` 自动生成）
+- `docs/synova/DASHBOARD-CN.md` — 任务看板（旧生成器 `gen-task-board.py` 已随 #1490 退役；保留产物供 product-lines 读取）
 
 ## 5. 治理机制状态
 

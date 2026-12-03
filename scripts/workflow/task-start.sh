@@ -153,9 +153,16 @@ TASK_ID="${TASK_ID:-${TODAY}-auto}"
 BRIEF_FILE="$PROJECT_ROOT/.claude/task-briefs/${TASK_ID}.md"
 
 export BRIEF_FILE TASK_DESC
-python3 "$SCRIPT_DIR/generate-task-brief.py"
-
-echo "✅ Task brief 已生成: $BRIEF_FILE"
+# 🔴 #1490/PR #1491：旧 brief 模板生成器（generate-task-brief.py）已随旧治理退役删除；
+#   本脚本整体保留（与 package.json 成对，交 #1497 处理）。缺生成器时**显式降级**并继续，
+#   不让 npm run workflow:start 变成"活入口但必崩"（铁律 11：降级可见，不静默）。
+if [[ -f "$SCRIPT_DIR/generate-task-brief.py" ]]; then
+  python3 "$SCRIPT_DIR/generate-task-brief.py"
+  echo "✅ Task brief 已生成: $BRIEF_FILE"
+else
+  echo "⚠️  brief 生成器已退役（scripts/workflow/generate-task-brief.py 不存在）— 跳过生成（degraded）" >&2
+  echo "degraded: task-start: brief-generator-retired (#1490/#1497)" >&2
+fi
 # D539: 会话专属 current-brief（CT-42 写侧闭环）——废除全局，强制 current-brief.<sid>。
 # 对齐 attach.py(D329) 写 current-brief.<sid> / resolver --session / sop-gate(DSH_SESSION_ID) 读。
 # 仅当 session-id 不可解析（legacy 单 session / 非 session 上下文）才回退全局（不静默）。

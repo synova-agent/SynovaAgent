@@ -45,7 +45,7 @@ whenToUse: 写或改模块 DEV DOC、单任务卡、coding 编码指令时加载
 任务卡入口＝Gitea「Synova coding 任务卡」表单（`.gitea/ISSUE_TEMPLATE/synova-coding.yaml`）或同字段的 `template/编码指令模板.md`（两处同源，形态＝DEV DOC v5）。
 **必填只有三项**：用户目标／允许范围／真实验收。其余（模块锚、现状证据 `path:line@sha`、独立期望值来源、防假绿三问、失败与回退、停点）是**建议项**：有则填、无则略，**不阻断开工**。
 **停点只有三种**：产品方向不明／核心行为不可验收／边界不清 —— 此时才在 Issue 评论提问并停下，不写码。
-claim scaffold 等工具仍可用（`python scripts/control-tower/claim_store.py --scaffold <issue>`），但**普通任务不再强制**；需要写集声明时才用。
+写集声明类工具（原 `claim_store.py --scaffold`）已随 #1490／PR #1491 退役；需要写集声明时在 Issue/PR 正文写，机器不再校验。
 
 ## 7 · §7 验收与反例
 
