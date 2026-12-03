@@ -51,8 +51,7 @@ DEGRADED=0
 GROUP_DONE=0
 STAGED="$(git -c core.quotepath=false diff --cached --name-only 2>/dev/null || true)"
 
-_group() { # <序号> <名> —— 组横幅（组数真值 = 本横幅数）
-  echo -e "${CYAN}── 组 $1: $2 ──${RESET}"
+_group() { # 组计数（组横幅为脚本内**字面量**，供 AGENTS.md 的 grep 指针计数）
   GROUP_DONE=$((GROUP_DONE + 1))
 }
 _ok() { echo -e "  ${GREEN}✅ $1${RESET}"; }
@@ -86,27 +85,27 @@ echo "════════════════════════�
 echo -e "  pre-commit 本地检查（$([ "$FULL" = "1" ] && echo '全量快跑集 --full' || echo '默认快跑集')）"
 echo "═══════════════════════════════════════════════════════════"
 
-# ── 组 1: 主树提交禁止（D537 #2 / 裁三bis；本地层判据）──
-_group 1 "主树提交禁止"
+# 组 1: 主树提交禁止（D537 #2 / 裁三bis；本地层判据）──
+echo -e "${CYAN}── 组 1: 主树提交禁止 ──${RESET}" ; _group
 if _require_script "scripts/control-tower/main-tree-guard.sh" "主树提交禁止"; then
   _eval_check "主树提交禁止（D537 #2）" bash scripts/control-tower/main-tree-guard.sh
 fi
 
-# ── 组 2: 冲突标记（2026-11-02 实证：冲突标记曾被原样推上 main 且 CI 全绿）──
-_group 2 "冲突标记"
+# 组 2: 冲突标记（2026-11-02 实证：冲突标记曾被原样推上 main 且 CI 全绿）──
+echo -e "${CYAN}── 组 2: 冲突标记 ──${RESET}" ; _group
 if _require_script "scripts/control-tower/check-conflict-markers.sh" "冲突标记"; then
   _eval_check "冲突标记（暂存区）" bash scripts/control-tower/check-conflict-markers.sh --root "$ROOT" --staged
 fi
 
-# ── 组 3: Secrets（本地最后一道防线；泄露到远端后轮换成本极高）──
-_group 3 "Secrets"
+# 组 3: Secrets（本地最后一道防线；泄露到远端后轮换成本极高）──
+echo -e "${CYAN}── 组 3: Secrets ──${RESET}" ; _group
 if _require_script "scripts/check-secrets.sh" "Secrets"; then
   _eval_check "Secrets" bash scripts/check-secrets.sh
 fi
 
 if [ "$FULL" = "1" ]; then
-  # ── 组 4: 类型（仅暂存 .ts/.tsx 时；tsc 不可用 ⇒ exit 2）──
-  _group 4 "类型 (tsc --noEmit)"
+  # 组 4: 类型（仅暂存 .ts/.tsx 时；tsc 不可用 ⇒ exit 2）──
+  echo -e "${CYAN}── 组 4: 类型 (tsc --noEmit) ──${RESET}" ; _group
   if ! printf '%s\n' "$STAGED" | grep -qE '\.tsx?$'; then
     echo "  ⏭  无 .ts/.tsx 暂存 —— 跳过（显式，非静默）"
   elif [ -f node_modules/typescript/bin/tsc ]; then
@@ -117,16 +116,16 @@ if [ "$FULL" = "1" ]; then
     _degrade "类型 (tsc --noEmit)" "tsc 不可用（既无 node_modules/typescript 也无 PATH tsc）"
   fi
 
-  # ── 组 5: 架构边界（仅 src/ 或 packages/ 暂存时）──
-  _group 5 "架构边界"
+  # 组 5: 架构边界（仅 src/ 或 packages/ 暂存时）──
+  echo -e "${CYAN}── 组 5: 架构边界 ──${RESET}" ; _group
   if ! printf '%s\n' "$STAGED" | grep -qE '^(src|packages)/'; then
     echo "  ⏭  无 src/ 或 packages/ 暂存 —— 跳过（显式，非静默）"
   elif _require_script "scripts/check-architecture.sh" "架构边界"; then
     _eval_check "架构边界（铁律 39）" bash scripts/check-architecture.sh
   fi
 
-  # ── 组 6: 技能同步一致性（仅技能目录暂存时；双目录漂移即真事故）──
-  _group 6 "技能同步一致性"
+  # 组 6: 技能同步一致性（仅技能目录暂存时；双目录漂移即真事故）──
+  echo -e "${CYAN}── 组 6: 技能同步一致性 ──${RESET}" ; _group
   if ! printf '%s\n' "$STAGED" | grep -qE '^\.(synova|dsh)/skills/'; then
     echo "  ⏭  无技能目录暂存 —— 跳过（显式，非静默）"
   elif _require_script "scripts/workflow/sync-dsh-skills.sh" "技能同步一致性"; then
