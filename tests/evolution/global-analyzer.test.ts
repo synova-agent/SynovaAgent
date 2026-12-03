@@ -2,7 +2,7 @@
  * tests/evolution/global-analyzer.test.ts
  *
  * K6/3-12 用例集（三路径: 正常 / 降级 / 边界）:
- *   既有: aggregateIndustryBaseline / writeIndustryThresholds（原「空壳用例」已补实）
+ *   既有: aggregateIndustryBaseline / writeIndustryThresholds（默认只读并返回建议）
  *   E2  : discoverCrossCustomerPatterns —— 跨客户模式发现（自动枚举 org）
  *   E3  : exportFederatedStats / importFederatedStats —— 联邦匿名统计导出/导入
  *
@@ -12,7 +12,7 @@
  *
  * 导入路径说明: index.ts 不在 K6/3-12 写集内（不越界改文件），故新增 API 走源文件深路径导入。
  */
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, afterAll } from 'vitest';
 import { aggregateIndustryBaseline, writeIndustryThresholds } from '@synova/evolution';
 import type { AgentMemoryStoreLike, IndustryBaseline, PerSentinelStats } from '@synova/evolution';
 import {
@@ -28,33 +28,15 @@ import type {
   ImportFederatedStatsResult,
   OrgEnumeratingStoreLike,
 } from '../../packages/evolution/src/global-analyzer';
-import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'fs';
+import { existsSync, rmSync } from 'fs';
 import { join } from 'path';
 
-// ═══ 工作树卫生: writeIndustryThresholds 按 cwd 真实写 extensions/industries/** ═══
-// 该函数没有目录注入缝（生产语义就是写真实扩展目录），测试运行会脏化被跟踪文件。
-// 这里 beforeAll 快照、afterAll 还原 —— 保持工作树干净，且不改变被测语义。
-const TOUCHED_THRESHOLD_FILES = [
-  join(process.cwd(), 'extensions', 'industries', 'saas-tech', 'thresholds.json'),
-  join(process.cwd(), 'extensions', 'industries', 'test-write', 'thresholds.json'),
-];
-const _thresholdSnapshots = new Map<string, string | null>();
-
-beforeAll(() => {
-  for (const file of TOUCHED_THRESHOLD_FILES) {
-    _thresholdSnapshots.set(file, existsSync(file) ? readFileSync(file, 'utf-8') : null);
-  }
-});
+const TEST_INDUSTRY = `_test_global_analyzer_${process.pid}`;
+const TEST_DIR = join(process.cwd(), 'extensions', 'industries', TEST_INDUSTRY);
+const TEST_THRESHOLD_PATH = join(TEST_DIR, 'thresholds.json');
 
 afterAll(() => {
-  for (const file of TOUCHED_THRESHOLD_FILES) {
-    const snapshot = _thresholdSnapshots.get(file) ?? null;
-    if (snapshot === null) {
-      if (existsSync(file)) unlinkSync(file);
-    } else {
-      writeFileSync(file, snapshot, 'utf-8');
-    }
-  }
+  rmSync(TEST_DIR, { recursive: true, force: true });
 });
 
 /**
@@ -113,9 +95,9 @@ describe('global-analyzer', () => {
   });
 
   describe('writeIndustryThresholds', () => {
-    it('正常路径: 写入扩展行业文件后读回 —— industry/aggregatedAt/建议值均落盘', () => {
+    it('历史 persist:true 仍只返回建议，CONTENT_WRITE_DISABLED 且不创建或改写行业阈值文件', () => {
       const baseline: IndustryBaseline = {
-        industry: 'test-write',
+        industry: TEST_INDUSTRY,
         aggregatedAt: '2026-10-06T00:00:00.000Z',
         sentinelStats: [
           { sentinelId: 'F1_KZ', name: 'F1_KZ', orgCount: 6, values: [1, 1, 1, 1, 1, 1], median: 1, p25: 1, p75: 1 },
@@ -130,36 +112,22 @@ describe('global-analyzer', () => {
         ],
       };
 
-      writeIndustryThresholds('test-write', baseline);
+      const suggestions = writeIndustryThresholds(TEST_INDUSTRY, baseline, { persist: true });
 
-      const filePath = TOUCHED_THRESHOLD_FILES[1];
-      expect(existsSync(filePath)).toBe(true);
-      const written = JSON.parse(readFileSync(filePath, 'utf-8')) as {
-        industry: string;
-        aggregatedAt: string;
-        thresholdOverrides: Record<string, { warning: number; critical: number }>;
-      };
-      expect(written.industry).toBe('test-write');
-      expect(written.aggregatedAt).toBe('2026-10-06T00:00:00.000Z');
-      // 建议值覆盖通用 critical —— 断言写盘内容与入参一致，而不是"函数没抛"
-      expect(written.thresholdOverrides.F1_KZ.critical).toBe(1);
-      expect(written.thresholdOverrides.F1_KZ.warning).toBe(1.5);
+      expect(suggestions).toEqual(baseline.thresholdSuggestions);
+      expect(existsSync(TEST_THRESHOLD_PATH)).toBe(false);
     });
 
-    it('边界: 无哨兵统计 → thresholdOverrides 为空对象（不臆造哨兵）', () => {
+    it('边界: 无哨兵统计 → 返回空建议且不臆造内容文件', () => {
       const baseline: IndustryBaseline = {
-        industry: 'test-write',
+        industry: TEST_INDUSTRY,
         aggregatedAt: '2026-10-06T01:00:00.000Z',
         sentinelStats: [],
         thresholdSuggestions: [],
       };
 
-      writeIndustryThresholds('test-write', baseline);
-
-      const written = JSON.parse(readFileSync(TOUCHED_THRESHOLD_FILES[1], 'utf-8')) as {
-        thresholdOverrides: Record<string, unknown>;
-      };
-      expect(Object.keys(written.thresholdOverrides)).toEqual([]);
+      expect(writeIndustryThresholds(TEST_INDUSTRY, baseline)).toEqual([]);
+      expect(existsSync(TEST_THRESHOLD_PATH)).toBe(false);
     });
   });
 

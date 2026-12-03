@@ -17,6 +17,7 @@
 import { createHash } from 'crypto';
 import { createLogger } from '@synova/logger';
 import type { AgentMemoryStoreLike } from './evolution-types';
+import type { OrgThresholdProposalPort } from './org-adapter';
 
 const log = createLogger('evolution/rule-version-manager');
 
@@ -55,6 +56,8 @@ export interface RollbackResult {
 }
 
 export interface GradualRolloutInput {
+  /** 本次放量所属快照，用于提案来源与幂等对账 */
+  snapshotId: string;
   /** 所有待升级的组织 ID 列表 */
   orgPool: string[];
   /** 本次发布的百分比 (0-100) */
@@ -75,9 +78,14 @@ const SNAPSHOT_VERSION = '1.0';
 
 export class RuleVersionManager {
   private memoryStore: AgentMemoryStoreLike | null;
+  private thresholdPort: OrgThresholdProposalPort | null;
 
-  constructor(memoryStore?: AgentMemoryStoreLike | null) {
+  constructor(
+    memoryStore?: AgentMemoryStoreLike | null,
+    thresholdPort?: OrgThresholdProposalPort | null,
+  ) {
     this.memoryStore = memoryStore ?? null;
+    this.thresholdPort = thresholdPort ?? null;
   }
 
   // ═══ ① 创建快照 ═══
@@ -276,11 +284,8 @@ export class RuleVersionManager {
 
   /**
    * 回滚到指定快照。
-   * 读取快照数据 → 反写每个阈值到 AgentMemoryStore。
-   *
-   * 注意：当前实现只恢复 AgentMemoryStore 中的阈值状态。
-   * the extensions/industries/{name}/thresholds.json files need manual or
-   * global-analyzer 再次聚合来恢复。
+   * 读取快照数据 → 每个阈值经注入端口生成待批准提案。
+   * 不写内容文件，也不把阈值恢复到 AgentMemoryStore。
    */
   async rollbackTo(snapshotId: string): Promise<RollbackResult> {
     const result: RollbackResult = {
@@ -294,6 +299,12 @@ export class RuleVersionManager {
     if (!this.memoryStore) {
       result.errors.push('memoryStore 未注入');
       result.degraded = true;
+      return result;
+    }
+    if (!this.thresholdPort) {
+      result.errors.push('THRESHOLD_PORT_NOT_WIRED');
+      result.degraded = true;
+      log.warn({ snapshotId, degraded: true }, '规则回滚跳过 — 阈值端口未注入');
       return result;
     }
 
@@ -316,30 +327,33 @@ export class RuleVersionManager {
         return result;
       }
 
-      // 2. 反写阈值
+      // 2. 阈值回滚只生成提案，批准后才会生效
       for (const t of snapshot.data.thresholds) {
         try {
-          this.memoryStore!.remember({
+          const adjustedAt = new Date().toISOString();
+          const proposal = await this.thresholdPort!.createProposal({
             orgId: t.orgId,
-            key: `threshold_${t.sentinelId}`,
-            value: JSON.stringify({
-              sentinelId: t.sentinelId,
-              orgId: t.orgId,
-              newThreshold: { warning: t.warning, critical: t.critical },
-              reason: `回滚: ${snapshot.description} — ${t.reason}`,
-              adjustedAt: new Date().toISOString(),
-            }),
-            type: 'enterprise_fact',
-            confidence: 0.9,
-            source: 'rule_version_manager',
-            tags: ['threshold_adjustment', t.sentinelId, 'rollback'],
-            expiresAt: null,
+            sentinelId: t.sentinelId,
+            period: adjustedAt.slice(0, 7),
+            warning: t.warning,
+            critical: t.critical,
+            sourceType: 'manual_approved',
+            sourceId: `rollback:${snapshotId}:${t.sentinelId}`,
+            reason: `回滚 sentinelId=${t.sentinelId}: ${snapshot.description} — ${t.reason}; adjustedAt=${adjustedAt}; periodSource=clock`,
+            actor: { id: 'system:rule-version-manager', role: 'system' },
+            idempotencyKey: `rollback:${snapshotId}:${t.orgId}:${t.sentinelId}`,
           });
+          if (!proposal.ok) {
+            result.errors.push(`${proposal.code ?? 'THRESHOLD_PROPOSAL_FAILED'}: ${proposal.message ?? 'proposal rejected'}`);
+            result.degraded = true;
+            continue;
+          }
           result.thresholdsRestored++;
         } catch (err: unknown) {
           const msg = err instanceof Error ? err.message : String(err);
           result.errors.push(`恢复阈值 ${t.sentinelId}: ${msg}`);
           result.degraded = true;
+          log.warn({ err: msg, snapshotId, sentinelId: t.sentinelId, degraded: true }, '回滚提案写入失败');
         }
       }
 
@@ -452,13 +466,13 @@ export class RuleVersionManager {
    *
    * @returns 实际应用调整的组织列表
    */
-  async gradualRollout(input: GradualRolloutInput): Promise<string[]> {
-    if (!this.memoryStore) {
-      log.warn('memoryStore 未注入 — 灰度发布跳过');
-      return [];
+  async gradualRollout(input: GradualRolloutInput): Promise<{ orgs: string[]; proposalsCreated: number }> {
+    if (!this.thresholdPort) {
+      log.warn({ snapshotId: input.snapshotId, degraded: true }, 'THRESHOLD_PORT_NOT_WIRED — 灰度发布跳过');
+      return { orgs: [], proposalsCreated: 0 };
     }
 
-    const { orgPool, percentage, thresholds } = input;
+    const { orgPool, percentage, thresholds, snapshotId } = input;
     const count = Math.max(1, Math.floor(orgPool.length * percentage / 100));
     const targetOrgs = orgPool.slice(0, count);
 
@@ -466,24 +480,26 @@ export class RuleVersionManager {
     for (const orgId of targetOrgs) {
       for (const t of thresholds) {
         try {
-          this.memoryStore.remember({
+          const adjustedAt = new Date().toISOString();
+          const proposal = await this.thresholdPort.createProposal({
             orgId,
-            key: `threshold_${t.sentinelId}`,
-            value: JSON.stringify({
-              sentinelId: t.sentinelId,
-              newThreshold: { warning: t.warning, critical: t.critical },
-              reason: `灰度发布 (${percentage}%): ${targetOrgs.length}/${orgPool.length} 组织`,
-              adjustedAt: new Date().toISOString(),
-            }),
-            type: 'enterprise_fact',
-            confidence: 0.8,
-            source: 'gradual_rollout',
-            tags: ['threshold_adjustment', t.sentinelId, 'gradual_rollout'],
-            expiresAt: null,
+            sentinelId: t.sentinelId,
+            period: adjustedAt.slice(0, 7),
+            warning: t.warning,
+            critical: t.critical,
+            sourceType: 'manual_approved',
+            sourceId: `gradual:${snapshotId}:${t.sentinelId}`,
+            reason: `灰度发布 sentinelId=${t.sentinelId} (${percentage}%): ${targetOrgs.length}/${orgPool.length} 组织; adjustedAt=${adjustedAt}; periodSource=clock`,
+            actor: { id: 'system:rule-version-manager', role: 'system' },
+            idempotencyKey: `gradual:${snapshotId}:${orgId}:${t.sentinelId}`,
           });
+          if (!proposal.ok) {
+            log.warn({ orgId, sentinelId: t.sentinelId, code: proposal.code, degraded: true }, '灰度发布 — 提案写入失败');
+            continue;
+          }
           applied++;
         } catch (err: unknown) {
-          log.warn({ err, orgId, sentinelId: t.sentinelId }, '灰度发布 — 阈值写入失败');
+          log.warn({ err, orgId, sentinelId: t.sentinelId, degraded: true }, '灰度发布 — 提案写入异常');
         }
       }
     }
@@ -492,10 +508,10 @@ export class RuleVersionManager {
       percentage,
       targetOrgs: targetOrgs.length,
       totalPool: orgPool.length,
-      thresholdsApplied: applied,
-    }, '灰度发布完成');
+      proposalsCreated: applied,
+    }, '灰度发布提案完成');
 
-    return targetOrgs;
+    return { orgs: targetOrgs, proposalsCreated: applied };
   }
 
   async checkGrayscaleHealth(versionId: string): Promise<{ versionId: string; healthScore: number; recommendation: 'advance' | 'rollback' | 'monitor' }> {

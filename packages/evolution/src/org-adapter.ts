@@ -3,7 +3,7 @@
  *
  * 每次诊断完成后触发。执行:
  *   ① processCorrections() — 用户纠错→解析事实→写入 GraphStore + AgentMemoryStore
- *   ② adjustThresholds()   — ≥3 次纠错→该哨兵阈值自适应上调
+ *   ② adjustThresholds()   — ≥3 次纠错→经④端口生成人工批准阈值提案
  *   ③ closeStaleTickets()  — 事实更新后自动关闭过期 ticket
  *
  * 铁律 24+31: 每个步骤独立 try/catch, 单个失败不阻断整体。
@@ -30,6 +30,49 @@ const MAX_THRESHOLD_MULTIPLIER = 5;  // 硬上界: 不超过原始值的 5 倍
 
 // ═══ 数值正则 (用于从用户纠错文本中提取数字) ═══
 const NUMBER_RE = /(\d+[.\d]*)\s*(万|亿|千万|百万|%|元|美元|人|个)?/g;
+
+export interface OrgThresholdProposalPort {
+  createProposal(input: {
+    orgId: string;
+    sentinelId: string;
+    period: string;
+    warning: number;
+    critical: number;
+    sourceType: 'manual_approved';
+    sourceId: string;
+    reason: string;
+    actor: { id: string; role: string };
+    idempotencyKey: string;
+  }): Promise<{
+    ok: boolean;
+    code?: string;
+    message?: string;
+    value?: { proposalId: number; idempotent: boolean };
+  }>;
+}
+
+export interface OrgThresholdAdjustmentPort extends OrgThresholdProposalPort {
+  resolve(input: {
+    orgId: string;
+    sentinelId: string;
+    period: string;
+  }): Promise<{
+    ok: boolean;
+    code?: string;
+    message?: string;
+    value?: {
+      resolved: Array<{ metricKey: string; warning: number; critical: number }>;
+      degraded: boolean;
+      errors: string[];
+    };
+  }>;
+  listProposals(input: { orgId: string }): Promise<{
+    ok: boolean;
+    code?: string;
+    message?: string;
+    value?: Array<{ sentinelId: string; createdAt: string }>;
+  }>;
+}
 
 /**
  * 从用户纠错文本中尝试提取结构化事实。
@@ -93,6 +136,7 @@ export class OrgAdapter {
   private l3: L3WriteAPI | null;
   private graphStore: GraphStoreLike | null;
   private memoryStore: AgentMemoryStoreLike | null;
+  private thresholdPort: OrgThresholdAdjustmentPort | null;
   private metrics: EvolutionMetrics;
   private config: {
     minCorrectionsForThresholdAdjustment: number;
@@ -105,6 +149,7 @@ export class OrgAdapter {
     l3?: L3WriteAPI | null;
     graphStore?: GraphStoreLike | null;
     memoryStore?: AgentMemoryStoreLike | null;
+    thresholdPort?: OrgThresholdAdjustmentPort | null;
     minCorrectionsForThresholdAdjustment?: number;
     thresholdAdjustmentRatio?: number;
     coolingPeriodHours?: number;
@@ -112,6 +157,7 @@ export class OrgAdapter {
     this.l3 = opts.l3 ?? null;
     this.graphStore = opts.graphStore ?? null;
     this.memoryStore = opts.memoryStore ?? null;
+    this.thresholdPort = opts.thresholdPort ?? null;
     this.metrics = EvolutionMetrics.getInstance();
     this.config = {
       minCorrectionsForThresholdAdjustment: opts.minCorrectionsForThresholdAdjustment ?? DEFAULT_EVOLUTION_CONFIG.minCorrectionsForThresholdAdjustment,
@@ -153,8 +199,10 @@ export class OrgAdapter {
 
     // ② 阈值自适应 (依赖步骤①的纠错数据)
     try {
-      const adj = await this.adjustThresholds(orgId);
+      const errorCount = result.errors.length;
+      const adj = await this.adjustThresholds(orgId, result.errors);
       result.thresholdsAdjusted = adj;
+      if (result.errors.length > errorCount) result.degraded = true;
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       result.errors.push(`adjustThresholds: ${msg}`);
@@ -264,9 +312,12 @@ export class OrgAdapter {
 
   /**
    * 统计该组织各哨兵的 user_correction 数量。
-   * 对 ≥minCorrections 的哨兵, 自适应上调阈值的 20%。
+   * 对 ≥minCorrections 的哨兵，按④当期基线生成人工批准调整提案。
    */
-  async adjustThresholds(orgId: string): Promise<Array<{ sentinelId: string; old: number; new: number }>> {
+  async adjustThresholds(
+    orgId: string,
+    errors: string[] = [],
+  ): Promise<Array<{ sentinelId: string; old: number; new: number }>> {
     const adjusted: Array<{ sentinelId: string; old: number; new: number }> = [];
 
     if (!this.memoryStore) return adjusted;
@@ -289,83 +340,94 @@ export class OrgAdapter {
       }
     }
 
-    // 对触发阈值的哨兵上调
+    // 对触发阈值的哨兵生成人工批准提案
     for (const [sentinelId, count] of sentinelCount) {
       if (count >= this.config.minCorrectionsForThresholdAdjustment) {
-        // 读取已有阈值调整记录
-        const existing = this.memoryStore.recall(orgId, `threshold_${sentinelId}`);
-        let oldCritical = 1.0;
-        let lastAdjustedAt = 0;
-
-        if (existing) {
-          try {
-            const parsed = JSON.parse(existing.value) as {
-              newThreshold?: { critical: number };
-              adjustedAt?: string;
-            };
-            if (parsed.newThreshold?.critical) oldCritical = parsed.newThreshold.critical;
-            if (parsed.adjustedAt) lastAdjustedAt = new Date(parsed.adjustedAt).getTime();
-          } catch { /* 使用默认值 */ }
+        if (!this.thresholdPort) {
+          if (!errors.includes('THRESHOLD_PORT_NOT_WIRED')) errors.push('THRESHOLD_PORT_NOT_WIRED');
+          log.warn({ orgId, sentinelId, degraded: true }, 'GA 校准跳过 — 阈值端口未注入');
+          continue;
         }
 
-        // ═══ 冷却期检查（ARCH-13 §6.5）═══
-        if (lastAdjustedAt > 0) {
-          const hoursSinceAdjust = (Date.now() - lastAdjustedAt) / (1000 * 60 * 60);
-          if (hoursSinceAdjust < this.config.coolingPeriodHours) {
-            log.info({ sentinelId, hoursSinceAdjust: hoursSinceAdjust.toFixed(1), coolingPeriod: this.config.coolingPeriodHours }, '冷却期 — 跳过阈值调整');
-            this.metrics.recordCoolingSkip(sentinelId, hoursSinceAdjust);
+        const adjustedAt = new Date().toISOString();
+        const period = adjustedAt.slice(0, 7);
+        try {
+          const history = await this.thresholdPort.listProposals({ orgId });
+          if (!history.ok || !history.value) {
+            errors.push(`${history.code ?? 'THRESHOLD_HISTORY_READ_FAILED'}: ${history.message ?? 'proposal history unavailable'}`);
+            log.warn({ orgId, sentinelId, code: history.code, degraded: true }, 'GA 校准无法读取提案冷却历史');
             continue;
           }
-        }
-
-        // ═══ 计算新阈值 ═══
-        let newCritical = Math.round(oldCritical * (1 - this.config.thresholdAdjustmentRatio) * 100) / 100;
-
-        // ═══ 阈值边界保护 ═══
-        const rawNew = newCritical;
-        // 下界: 不低于 MIN_THRESHOLD
-        newCritical = Math.max(MIN_THRESHOLD, newCritical);
-        // 上界: 不超过 original * MAX_THRESHOLD_MULTIPLIER
-        const originalCritical = 1.0;
-        const upperBound = Math.round(originalCritical * MAX_THRESHOLD_MULTIPLIER * 100) / 100;
-        newCritical = Math.min(upperBound, newCritical);
-
-        if (rawNew !== newCritical) {
-          log.info({ sentinelId, attempted: rawNew, clamped: newCritical }, '阈值边界保护 — 调整值被钳制');
-          this.metrics.recordBoundProtection(sentinelId, rawNew, newCritical);
-        }
-
-        // 写入阈值调整记忆
-        this.memoryStore.remember({
-          orgId,
-          key: `threshold_${sentinelId}`,
-          value: JSON.stringify({
-            sentinelId,
-            oldThreshold: { warning: 0.5, critical: oldCritical },
-            newThreshold: { warning: 0.4, critical: newCritical },
-            correctionCount: count,
-            reason: `${count} 次用户纠错触发阈值自适应`,
-            adjustedAt: new Date().toISOString(),
-          }),
-          type: 'enterprise_fact',
-          confidence: 0.8,
-          source: 'org_adapter',
-          tags: ['threshold_adjustment', sentinelId],
-          expiresAt: null,
-        });
-
-        // 同步到 L3 (如果可用)
-        if (this.l3) {
-          try {
-            await this.l3.updateThreshold(orgId, sentinelId, { critical: newCritical });
-          } catch (err: unknown) {
-            log.warn({ err, sentinelId, orgId }, 'L3 阈值同步失败 — 降级');
+          const latest = history.value
+            .filter(proposal => proposal.sentinelId === sentinelId)
+            .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
+          if (latest) {
+            const lastAdjustedAt = Date.parse(latest.createdAt);
+            const hoursSinceAdjust = (Date.now() - lastAdjustedAt) / (1000 * 60 * 60);
+            if (Number.isFinite(hoursSinceAdjust) && hoursSinceAdjust < this.config.coolingPeriodHours) {
+              log.info({ sentinelId, hoursSinceAdjust: hoursSinceAdjust.toFixed(1), coolingPeriod: this.config.coolingPeriodHours }, '冷却期 — 跳过阈值调整');
+              this.metrics.recordCoolingSkip(sentinelId, hoursSinceAdjust);
+              continue;
+            }
           }
-        }
 
-        adjusted.push({ sentinelId, old: oldCritical, new: newCritical });
-        this.metrics.recordThresholdAdjustment(sentinelId, oldCritical, newCritical);
-        log.info({ orgId, sentinelId, old: oldCritical, new: newCritical, count }, '阈值自适应 — 上调');
+          const resolution = await this.thresholdPort.resolve({ orgId, sentinelId, period });
+          if (!resolution.ok || !resolution.value) {
+            errors.push(`${resolution.code ?? 'THRESHOLD_RESOLVE_FAILED'}: ${resolution.message ?? 'threshold resolution unavailable'}`);
+            log.warn({ orgId, sentinelId, code: resolution.code, degraded: true }, 'GA 校准无法读取④当期阈值');
+            continue;
+          }
+          if (resolution.value.resolved.length > 1) {
+            errors.push('THRESHOLD_METRIC_AMBIGUOUS');
+            log.warn({ orgId, sentinelId, metricKeys: resolution.value.resolved.map(item => item.metricKey), degraded: true }, 'GA 校准跳过 — 多指标哨兵阈值基线歧义');
+            continue;
+          }
+          const baseline = resolution.value.resolved[0];
+          if (!baseline || !Number.isFinite(baseline.warning) || !Number.isFinite(baseline.critical)) {
+            errors.push('THRESHOLD_BASELINE_NOT_FOUND');
+            log.warn({ orgId, sentinelId, degraded: true }, 'GA 校准跳过 — ④未返回可用阈值基线');
+            continue;
+          }
+          const oldCritical = baseline.critical;
+          let newCritical = Math.round(oldCritical * (1 - this.config.thresholdAdjustmentRatio) * 100) / 100;
+
+          const rawNew = newCritical;
+          newCritical = Math.max(MIN_THRESHOLD, newCritical);
+          const originalCritical = 1.0;
+          const upperBound = Math.round(originalCritical * MAX_THRESHOLD_MULTIPLIER * 100) / 100;
+          newCritical = Math.min(upperBound, newCritical);
+
+          if (rawNew !== newCritical) {
+            log.info({ sentinelId, attempted: rawNew, clamped: newCritical }, '阈值边界保护 — 调整值被钳制');
+            this.metrics.recordBoundProtection(sentinelId, rawNew, newCritical);
+          }
+
+          const proposal = await this.thresholdPort.createProposal({
+            orgId,
+            sentinelId,
+            period,
+            warning: baseline.warning,
+            critical: newCritical,
+            sourceType: 'manual_approved',
+            sourceId: `org_adapter:${sentinelId}:${adjustedAt}`,
+            reason: `GA 校准 sentinelId=${sentinelId}; ${count} 次用户纠错; adjustedAt=${adjustedAt}; periodSource=clock`,
+            actor: { id: 'system:org-adapter', role: 'system' },
+            idempotencyKey: `org_adapter:${orgId}:${sentinelId}:${adjustedAt}`,
+          });
+          if (!proposal.ok) {
+            errors.push(`${proposal.code ?? 'THRESHOLD_PROPOSAL_FAILED'}: ${proposal.message ?? 'proposal rejected'}`);
+            log.warn({ orgId, sentinelId, code: proposal.code, degraded: true }, 'GA 校准提案写入失败');
+            continue;
+          }
+
+          adjusted.push({ sentinelId, old: oldCritical, new: newCritical });
+          this.metrics.recordThresholdAdjustment(sentinelId, oldCritical, newCritical);
+          log.info({ orgId, sentinelId, old: oldCritical, new: newCritical, count }, 'GA 校准提案已创建');
+        } catch (err: unknown) {
+          const msg = err instanceof Error ? err.message : String(err);
+          errors.push(`THRESHOLD_PROPOSAL_FAILED: ${msg}`);
+          log.warn({ err: msg, orgId, sentinelId, degraded: true }, 'GA 校准提案处理异常');
+        }
       }
     }
 

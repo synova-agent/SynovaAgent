@@ -42,7 +42,7 @@
  *   该组应变红，强制越权判定走复核，而不是静默生效。
  *
  * ── 覆盖（枚举式，非抽样）────────────────────────────────────────────────
- * D1153 射程 12 端点（workspace-data 9（#1322 起 +2：提方向 / 选定）+ actions-api 3）
+ * D1153 射程 16 端点（workspace-data 13（#1537 起 +4：目标详情 / 决定 / 读数 / 回验）+ actions-api 3）
  * ＋ 对照 6 端点（workspaces-api.ts 既有守卫 —— PR-1/D947 P3 已落地的执法点）。
  *
  * ⚠️ 已知残留（非本卡射程，仅登记，勿在此断言——断「bug 存在」会在修复时误红）:
@@ -188,7 +188,7 @@ const uid = (prefix: string): string => `${prefix}-${++seq}-${Date.now().toStrin
 let d1153Routes: RouteCase[] = [];
 let controlRoutes: RouteCase[] = [];
 
-const D1153_ROUTE_COUNT = 12;   // workspace-data 9（#1322 +2）+ actions-api 3
+const D1153_ROUTE_COUNT = 16;   // workspace-data 13（#1537 +4）+ actions-api 3
 const CONTROL_ROUTE_COUNT = 6;  // workspaces-api 既有守卫（PR-1/D947 P3）
 
 beforeAll(async () => {
@@ -235,12 +235,16 @@ beforeAll(async () => {
 
   // ── 枚举表 ──
   d1153Routes = [
-    // workspace-data.ts — 9 端点（#1322 起 +2: 提方向 / 选定）
+    // workspace-data.ts — 13 端点（#1537 起 +4: 目标详情 / 决定 / 读数 / 回验）
     { label: 'GET    /api/workspace/:deptId', method: 'GET', path: '/api/workspace/d1153-dept', expectCode: 'RBAC_DENIED' },
     { label: 'GET    /api/workspace/:deptId/goals', method: 'GET', path: '/api/workspace/d1153-dept/goals', expectCode: 'RBAC_DENIED' },
     { label: 'GET    /api/workspace/:deptId/alerts', method: 'GET', path: '/api/workspace/d1153-dept/alerts', expectCode: 'RBAC_DENIED' },
     { label: 'GET    /api/workspace/:deptId/next-action', method: 'GET', path: '/api/workspace/d1153-dept/next-action', expectCode: 'RBAC_DENIED' },
     { label: 'PUT    /api/workspace/goals/:goalId/target', method: 'PUT', path: '/api/workspace/goals/goal-d1153/target', body: { targetValue: 42, reason: '用例' }, expectCode: 'RBAC_DENIED' },
+    { label: 'GET    /api/workspace/goals/:goalId/experience', method: 'GET', path: '/api/workspace/goals/no-goal/experience', expectCode: 'RBAC_DENIED' },
+    { label: 'POST   /api/workspace/goals/:goalId/decisions', method: 'POST', path: '/api/workspace/goals/no-goal/decisions', body: {}, expectCode: 'RBAC_DENIED' },
+    { label: 'POST   /api/workspace/goals/:goalId/readings', method: 'POST', path: '/api/workspace/goals/no-goal/readings', body: {}, expectCode: 'RBAC_DENIED' },
+    { label: 'POST   /api/workspace/goals/:goalId/decisions/:rowId/verification', method: 'POST', path: '/api/workspace/goals/no-goal/decisions/no-row/verification', body: {}, expectCode: 'RBAC_DENIED' },
     { label: 'POST   /api/workspace/proposals/:proposalId/reject', method: 'POST', path: '/api/workspace/proposals/prop-d1153/reject', body: { reason: '用例' }, expectCode: 'RBAC_DENIED' },
     { label: 'PUT    /api/workspace/alerts/:id/dismiss', method: 'PUT', path: '/api/workspace/alerts/alert-d1153/dismiss', body: { reason: '用例' }, expectCode: 'RBAC_DENIED' },
     // #1322 目标创建链 — 2 端点
@@ -294,6 +298,10 @@ describe('A · 未认证 rbac 上下文 ⇒ HTTP 403（逐路由枚举，纵深�
       'GET    /api/workspace/:deptId/alerts',
       'GET    /api/workspace/:deptId/next-action',
       'PUT    /api/workspace/goals/:goalId/target',
+      'GET    /api/workspace/goals/:goalId/experience',
+      'POST   /api/workspace/goals/:goalId/decisions',
+      'POST   /api/workspace/goals/:goalId/readings',
+      'POST   /api/workspace/goals/:goalId/decisions/:rowId/verification',
       'POST   /api/workspace/proposals/:proposalId/reject',
       'PUT    /api/workspace/alerts/:id/dismiss',
       'POST   /api/workspace/proposals',
@@ -333,6 +341,10 @@ describe('B · 完整链路（jwt + rbac）：未认证 ⇒ 401（上游身份�
   it.each([
     'GET    /api/workspace/:deptId',
     'PUT    /api/workspace/goals/:goalId/target',
+    'GET    /api/workspace/goals/:goalId/experience',
+    'POST   /api/workspace/goals/:goalId/decisions',
+    'POST   /api/workspace/goals/:goalId/readings',
+    'POST   /api/workspace/goals/:goalId/decisions/:rowId/verification',
     'POST   /api/actions',
     'GET    /api/actions',
     'PUT    /api/actions/:id/status',

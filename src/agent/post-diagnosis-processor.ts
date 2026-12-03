@@ -8,6 +8,7 @@
  */
 // @state: real
 import { createLogger } from '@synova/logger';
+import { getEvolutionThresholdPort } from './threshold-service';
 
 const log = createLogger('agent/post-diagnosis-processor');
 
@@ -252,7 +253,8 @@ export async function runPostDiagnosisProcessing(
     const adapter = new OrgAdapter({
       graphStore: graphStore as import('@synova/evolution').GraphStoreLike,
       memoryStore: memoryStore as unknown as import('@synova/evolution').AgentMemoryStoreLike,
-      l3: null, // L3WriteAPI 将在 Phase P1-1 注入
+      l3: null,
+      thresholdPort: getEvolutionThresholdPort(),
     });
     const adaptResult = await adapter.afterDiagnosis(teamId);
     if (adaptResult.degraded) {

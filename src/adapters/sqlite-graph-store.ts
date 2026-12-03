@@ -9,8 +9,8 @@
  *
  * 契约:
  *   @input  — better-sqlite3 Database 实例
- *   @output — GraphStore 接口 { createNode, createEdge, queryNodes, queryEdges,
- *              queryTriples, getNode, updateNode, deleteNode, deleteEdge }
+ *   @output — GraphStore 接口 { createNode, createEdge, queryNodes, queryNodesStrict,
+ *              queryEdges, queryTriples, getNode, updateNode, deleteNode, deleteEdge }
  *   @degraded — SQL 错误 → log.error + 返回空/抛出（D355: 查询层 fail-open 升级，
  *               schema 漂移 "no such column" 单独识别并提示运行迁移）
  */
@@ -286,6 +286,42 @@ export class SqliteGraphStore {
       }
       log.error({ err: msg, type }, "查询图节点失败");
       return [];
+    }
+  }
+
+  /**
+   * 与 queryNodes 相同的 SQL/过滤语义，但查询或 JSON 读回失败直接抛出。
+   * 用于需要区分「不存在」与「存储故障」的调用方；既有 queryNodes 行为不变。
+   */
+  queryNodesStrict(
+    type: string,
+    filters?: Record<string, unknown>,
+    graph?: string,
+  ): Array<{ id: string; type: string; props: Record<string, unknown> }> {
+    const g = graph || "default";
+    let sql = "SELECT id, type, props FROM graph_nodes WHERE graph = ? AND type = ? AND valid_to IS NULL";
+    const params: unknown[] = [g, type];
+
+    if (filters) {
+      for (const [key, value] of Object.entries(filters)) {
+        if (value !== undefined && value !== null) {
+          sql += ` AND json_extract(props, '$.${key}') = ?`;
+          params.push(String(value));
+        }
+      }
+    }
+
+    try {
+      const rows = this.db.prepare(sql).all(...params) as GraphNodeRow[];
+      return rows.map((row) => ({
+        id: row.id,
+        type: row.type,
+        props: JSON.parse(row.props || "{}") as Record<string, unknown>,
+      }));
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      log.warn({ err: msg, type, graph: g }, "严格查询图节点失败 — 抛出（不降级为空数组）");
+      throw err;
     }
   }
 

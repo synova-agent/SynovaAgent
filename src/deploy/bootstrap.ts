@@ -41,6 +41,10 @@ import type { DecisionInput, DecisionResult } from '../l4/decision-capture';
 import type { EnterpriseScanService } from '../agent/enterprise-scan-service';
 import { resolveMasterSecret } from '../security/master-secret';
 import { listDecisionRows, setDecisionLedgerReader, type DecisionLedgerReaderPort } from '../l4/decision-ledger-readback';
+import { registerThresholdPort } from './threshold-port';
+import { systemClock } from '../services/clock';
+import { createGoalNavigationPort, type GoalNavigationStore } from './goal-navigation-port';
+import { setGoalNavigationPort } from '../agent/goal-navigation-service';
 
 const log = createLogger('deploy/bootstrap');
 
@@ -762,6 +766,14 @@ export class Bootstrap {
     if (decisionLedgerReader !== undefined) {
       setDecisionLedgerReader(decisionLedgerReader);
     }
+    registerThresholdPort(this.ctx.get<Database>('db')!);
+    setGoalNavigationPort(createGoalNavigationPort({
+      store: graphStore as GoalNavigationStore | undefined,
+      db: this.ctx.get<Database>('db')!,
+      clock: systemClock,
+      decisionCapture,
+      ledgerReader: decisionLedgerReader,
+    }));
     return {
       config: this.ctx.get<SynovaConfig>('config')!,
       db: this.ctx.get<Database>('db')!,

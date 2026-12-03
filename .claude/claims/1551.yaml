@@ -1,0 +1,27 @@
+# .claude/claims/1551.yaml — #1551（原型期最小工程流程与 DEV DOC v5）写集声明
+# 上游：Issue #1551 评论 15799（CTO v1.1 定序裁定）——本单先行，#1491 后续 rebase；
+#   本单不改 scripts/pre-commit-check.sh，不改/删 scripts/control-tower/check-merge-conditions.sh。
+writeset:
+  - .claude/claims/1551.yaml
+  - gate-exemptions/2026-12-03-1551-proto-flow.md
+  - docs/authority/DOCS-REGISTRY.yaml
+  - .gitea/protected-files.txt
+  - .gitea/ISSUE_TEMPLATE/synova-coding.yaml
+  - AGENTS.md
+  - .synova/skills/dev-doc-spec/SKILL.md
+  - .dsh/skills/dev-doc-spec/SKILL.md
+  - .synova/skills/dev-doc-spec/template/编码指令模板.md
+  - .dsh/skills/dev-doc-spec/template/编码指令模板.md
+  - .synova/skills/squad-discipline/SKILL.md
+  - .dsh/skills/squad-discipline/SKILL.md
+  - docs/synova/presets/synova-coding/cordis.patch.yml
+  - docs/synova/presets/synova-coding/preset.yml
+  - docs/synova/presets/synova-coding/README.md
+  - tests/control-tower/check-gate-protection.test.sh
+  - memory/notes/proposed/2026-12-03-1551-proto-flow.md
+done:
+  - verify: bash scripts/doc-system/check-doc-truth.sh
+  - verify: bash scripts/workflow/sync-dsh-skills.sh --check
+  - verify: bash scripts/control-tower/check-gate-protection.sh
+  - verify: bash tests/control-tower/check-gate-protection.test.sh
+note: "原型期最小工程流程：DEV DOC v5 模板两镜像 + Gitea 表单 9→3 required + synova-coding 预设三项必填/三种停 + dev-doc-spec & squad-discipline 九项硬停退役 + AGENTS.md V7.4 主路径收缩（铁律 49 / §9 前置规则 / §12 合并判据）+ registry 从仓内保护清单移除并重算 pin；配套豁免件（# review: #1551 + 自覆盖）、DOCS-REGISTRY 登记与条数断言改清单实测。平台侧 protected_file_patterns 的同一项由 CTO 合并时移除（本单只给收口回执）。"

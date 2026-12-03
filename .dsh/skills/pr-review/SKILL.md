@@ -13,7 +13,7 @@ description: PR 合并前审查流程（DeepSeek Harness 专属职责）。收�
 ### ① 范围与撞车（D336 认领制）
 - PR 涉及模块在 `docs/synova/coordination/TASK-ROUTING.md` 当前认领状态是否与 PR 作者一致？撞车 → 停，转创始人仲裁
 - 分支是否 feat//fix//chore/（铁律 34）？是否曾 force push（`git reflog` 检查）？禁止直接 push main（铁律 0-3）
-- V5.2.0：PR 描述宜含"clone 完成"声明（在 `.sessions/<sid>/repo` 独立 clone 内完成）；写集对账已退役；审查按 PR 文件清单与 Issue/PR 声明抽查
+- V5.2.0：PR 描述宜含"clone 完成"声明（在 `.sessions/<sid>/repo` 独立 clone 内完成）；写集对账已由 CI/PR 阶段 verify-parallel `--ci-pr` 权威兜底，审查仍需抽查写集与 dev doc 一致，但不重复跑本地全量对账
 
 ### ② 铁律逐项物理检查（bash 说话）
 ```bash
@@ -40,7 +40,7 @@ G4 边界：租户来源须 `req.auth`（body/query 取租户 = 阻塞）；出�
 - 声称"测试通过" → 自己跑 `vitest run --changed`；声称"门禁过" → 看 bypass.log 是否落窗（D331 对账）
 
 ### ④ 门禁自洽
-- PR 是否动了门禁脚本（pre-commit/check-*/synova-commit）？→ 改门禁的 PR 额外加载 ctrl-tower-change 技能逐模式核对
+- PR 是否动了门禁脚本（pre-commit/check-*/commit-msg/pre-push/hooks）？→ 改门禁的 PR 额外加载 ctrl-tower-change 技能逐模式核对
 - PR 是否动 scripts/audit/？→ 直接拒绝并转 K3（红线，违反 = 事故）
 
 ### ⑤ 输出结构化审查结论

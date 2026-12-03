@@ -14,7 +14,7 @@
 # 接线:
 #   D217 validate-env.sh — Step 1 调用
 #   D215 contract-gate.ts — Step 2 调用
-#   Step 3 初始化目录（旧 write_lock.py 已退役）
+#   Step 3 初始化目录（旧 write_lock.py 已随 #1490 退役）
 #   package.json "dev" → 此脚本
 # ═══════════════════════════════════════════════════════════════════════════════
 

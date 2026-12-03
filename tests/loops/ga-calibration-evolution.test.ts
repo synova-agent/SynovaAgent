@@ -85,13 +85,13 @@ afterEach(() => {
 // ═════════════════════════════════════════════════════════════════════════════
 
 describe("D556 层 2 降级: store 未初始化 / 参数缺失", () => {
-  it("agent_memory 未初始化 → log.warn + skipped++（不抛、不崩溃——真实失败路径）", () => {
-    const result = applyEvolutionActions([makeReviewAction("reject", ["c-1"])]);
+  it("agent_memory 未初始化 → log.warn + skipped++（不抛、不崩溃——真实失败路径）", async () => {
+    const result = await applyEvolutionActions([makeReviewAction("reject", ["c-1"])]);
     expect(result.applied).toBe(0);
     expect(result.skipped).toBe(1);
   });
 
-  it("动作缺 decision/targetIds 参数 → skipped（参数校验降级）", () => {
+  it("动作缺 decision/targetIds 参数 → skipped（参数校验降级）", async () => {
     const badAction: EvolutionAction = {
       type: "diagnosis_calibration_review",
       reason: "缺参数动作",
@@ -99,7 +99,7 @@ describe("D556 层 2 降级: store 未初始化 / 参数缺失", () => {
       confidence: 0.3,
       triggeredAt: "2026-08-29T00:00:00.000Z",
     };
-    const result = applyEvolutionActions([badAction]);
+    const result = await applyEvolutionActions([badAction]);
     expect(result.applied).toBe(0);
     expect(result.skipped).toBe(1);
   });
@@ -174,9 +174,9 @@ describe("D556 层 2: processFeedbackSignals 动作生成（spec §6.1 映射表
 // ═════════════════════════════════════════════════════════════════════════════
 
 describe("D556 层 2: applyEvolutionActions sink 写入（agent_memory 真实落盘）", () => {
-  it("3 条审核动作 → applied=3 + agent_memory 3 条审核条目（key/tags/type/value 逐项断言）", () => {
+  it("3 条审核动作 → applied=3 + agent_memory 3 条审核条目（key/tags/type/value 逐项断言）", async () => {
     getAgentMemoryStore(new Database(DB_PATH)); // 真实 SQLite（tmp 文件，afterEach 清理）
-    const result = applyEvolutionActions([
+    const result = await applyEvolutionActions([
       makeReviewAction("reject", ["c-1", "c-2"]),
       makeReviewAction("modify", ["c-3"]),
       makeReviewAction("ineffective", ["c-4", "c-5"]),
@@ -211,11 +211,11 @@ describe("D556 层 2: applyEvolutionActions sink 写入（agent_memory 真实落
     }
   });
 
-  it("全链回流→动作→回写: processFeedbackSignals(3 回流) → applyEvolutionActions(全动作) — applied=4（3 审核 + 1 既有 Signal 4 fallback）", () => {
+  it("全链回流→动作→回写: processFeedbackSignals(3 回流) → applyEvolutionActions(全动作) — applied=4（3 审核 + 1 既有 Signal 4 fallback）", async () => {
     getAgentMemoryStore(new Database(DB_PATH));
     const actions = processFeedbackSignals(makeThreeRefluxSignals());
     expect(actions).toHaveLength(4); // 3 新 + 1 既有（DS6 记录）
-    const result = applyEvolutionActions(actions);
+    const result = await applyEvolutionActions(actions);
     expect(result.applied).toBe(4);
     expect(result.skipped).toBe(0);
   });

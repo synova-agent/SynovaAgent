@@ -6,8 +6,44 @@
  *
  * Given/When/Then 格式, mock GraphStoreLike 可控。
  */
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import type { GraphStoreLike, CommunityReportLike, PostProcessEvents } from '../../src/agent/post-diagnosis-processor';
+import {
+  getEvolutionThresholdPort,
+  setThresholdPort,
+  type EvolutionThresholdProposalInput,
+  type ThresholdPort,
+} from '../../src/agent/threshold-service';
+
+const orgAdapterDouble = vi.hoisted(() => ({
+  constructor: vi.fn(),
+  afterDiagnosis: vi.fn(async (_orgId: string) => ({
+    correctionsProcessed: 0,
+    factsWritten: 0,
+    ticketsClosed: 0,
+    thresholdsAdjusted: [],
+    errors: [],
+    degraded: false,
+  })),
+}));
+
+vi.mock('@synova/evolution', () => ({
+  OrgAdapter: class {
+    constructor(options: unknown) {
+      orgAdapterDouble.constructor(options);
+    }
+
+    afterDiagnosis(orgId: string) {
+      return orgAdapterDouble.afterDiagnosis(orgId);
+    }
+  },
+}));
+
+vi.mock('../../src/init/engine-context', () => ({ getDatabase: () => ({}) }));
+vi.mock('../../src/l4/agent-memory-store', () => ({ getAgentMemoryStore: () => ({}) }));
+vi.mock('../../src/sentinel/baseline-store', () => ({
+  getBaselineStore: () => ({ record: vi.fn() }),
+}));
 
 // ═══ Mock L4 模块 (避免静态跨层依赖) ═══
 vi.mock('../../src/l4/graph-bridge', () => ({
@@ -60,7 +96,91 @@ async function loadModule() {
   return await import('../../src/agent/post-diagnosis-processor');
 }
 
+function evolutionInput(sentinelId: string, metricKey?: string): EvolutionThresholdProposalInput {
+  return {
+    orgId: 'org-a',
+    sentinelId,
+    ...(metricKey === undefined ? {} : { metricKey }),
+    period: '2026-11',
+    warning: 0.16,
+    critical: 0.32,
+    sourceType: 'manual_approved',
+    sourceId: `test:${sentinelId}`,
+    reason: 'metric selection test',
+    actor: { id: 'system:test', role: 'system' },
+    idempotencyKey: `test:${sentinelId}:${metricKey ?? 'inferred'}`,
+  };
+}
+
+function wireEvolutionPort() {
+  const createProposal = vi.fn(async (_input: Record<string, unknown>) => ({
+    ok: true as const,
+    value: { proposalId: 7, idempotent: false },
+  }));
+  setThresholdPort({ createProposal } as ThresholdPort);
+  const port = getEvolutionThresholdPort();
+  if (!port) throw new Error('evolution threshold port 未注册');
+  return { port, createProposal };
+}
+
+afterEach(() => {
+  setThresholdPort(null);
+});
+
 // ═══ Tests ═══
+
+describe('getEvolutionThresholdPort — metricKey 选择', () => {
+  it('cash-runway 缺省 metricKey ⇒ 400 THRESHOLD_METRIC_AMBIGUOUS，零 proposal', async () => {
+    const { port, createProposal } = wireEvolutionPort();
+
+    const result = await port.createProposal(evolutionInput('cash-runway'));
+
+    expect(result).toMatchObject({
+      ok: false,
+      status: 400,
+      code: 'THRESHOLD_METRIC_AMBIGUOUS',
+    });
+    expect(createProposal).not.toHaveBeenCalled();
+  });
+
+  it('cash-runway 显式 metricKey ⇒ 不覆盖调用方值，按显式值写 proposal', async () => {
+    const { port, createProposal } = wireEvolutionPort();
+
+    const result = await port.createProposal(evolutionInput('cash-runway', 'receivable_overdue'));
+
+    expect(result).toMatchObject({ ok: true, value: { proposalId: 7 } });
+    expect(createProposal).toHaveBeenCalledWith(expect.objectContaining({
+      sentinelId: 'cash-runway',
+      metricKey: 'receivable_overdue',
+      defVersion: '1.0.0',
+    }));
+  });
+
+  it('单指标 info-distortion 缺省 metricKey ⇒ 推断唯一 score 并正常写 proposal', async () => {
+    const { port, createProposal } = wireEvolutionPort();
+
+    const result = await port.createProposal(evolutionInput('info-distortion'));
+
+    expect(result).toMatchObject({ ok: true });
+    expect(createProposal).toHaveBeenCalledWith(expect.objectContaining({
+      sentinelId: 'info-distortion',
+      metricKey: 'score',
+    }));
+  });
+
+  it('显式 metricKey 不属于 manifest ⇒ 404 THRESHOLD_METRIC_NOT_FOUND，零 proposal', async () => {
+    const { port, createProposal } = wireEvolutionPort();
+
+    const result = await port.createProposal(evolutionInput('cash-runway', 'not-a-metric'));
+
+    expect(result).toMatchObject({
+      ok: false,
+      status: 404,
+      code: 'THRESHOLD_METRIC_NOT_FOUND',
+    });
+    expect(createProposal).not.toHaveBeenCalled();
+  });
+});
 
 describe('runPostDiagnosisProcessing — L2 诊断后处理', () => {
   it('Given 含风险 findings 的报告, When 处理后, Then keyPersonRisksSynced=true', async () => {
@@ -177,5 +297,20 @@ describe('runPostDiagnosisProcessing — L2 诊断后处理', () => {
     expect(result.errors.some(e => e.includes('CommunityReports'))).toBe(true);
     // EntityResolution 仍尝试执行
     expect(result.autoMerged).toBe(0);
+  });
+
+  it('Given 生产 OrgAdapter 构造, When 诊断后处理, Then 仅注入阈值端口且 l3:null、ticketsClosed=0', async () => {
+    const store = mockGraphStore();
+    const { runPostDiagnosisProcessing } = await loadModule();
+
+    await runPostDiagnosisProcessing(store, 't9', {});
+
+    expect(orgAdapterDouble.constructor).toHaveBeenCalledWith(expect.objectContaining({
+      l3: null,
+      thresholdPort: null,
+    }));
+    const calls = orgAdapterDouble.afterDiagnosis.mock.results;
+    const adaptation = await calls[calls.length - 1].value;
+    expect(adaptation.ticketsClosed).toBe(0);
   });
 });

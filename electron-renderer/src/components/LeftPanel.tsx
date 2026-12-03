@@ -8,7 +8,7 @@
  *      点击 → setSelectedCap(toggleCap(...)) 右栏联动；折叠态为 Lucide 图标条，点击同步联动。
  */
 import React, { useEffect, useState } from 'react';
-import { Search, MessageSquare, Folder, Bell, Radar, RefreshCw, ListChecks, Users, ChevronRight, Ticket, Settings, Building2, Terminal, type LucideIcon } from 'lucide-react';
+import { Search, MessageSquare, Folder, Bell, Radar, RefreshCw, ListChecks, Users, ChevronRight, Ticket, Settings, Building2, Terminal, Target, type LucideIcon } from 'lucide-react';
 import { useAppStore } from '../stores/app-store';
 import { getApiBase } from '../lib/api';
 import { CAPABILITY_IDS, toggleCap, canAccessCap, capabilityLabel, badgeColorFor, type CapabilityId, type SelectedCap } from '../stores/capability';
@@ -32,8 +32,24 @@ const CAP_ICON: Record<CapabilityId, LucideIcon> = {
 /** 角标计数类型：null = 未加载/降级 → 隐藏角标 */
 type BadgeStats = { criticalCount: number; warningCount: number } | null;
 
+/**
+ * T5b/B2（#1481）：内层 nav 高度约束——矮窗下左栏可滚动的唯一开关。
+ *
+ * App.tsx 外层已有一个 `.panel-left` 容器（`display:flex; flex-direction:column; overflow:hidden`），
+ * 本组件再渲染一个 `.panel-left`。global.css 的 `.panel-left{flex-shrink:0}` 会让内层按内容
+ * （矮窗 500 DIP 下约 503）撑高、外层只裁不滚 ⇒ `.left-panel-content` 的 `overflow-y:auto`
+ * 永远等不到滚动（T2b 实测 scrollHeight = clientHeight = 503，「本次分析」被裁）。
+ * 这里用内联样式（**不动 global.css 的 `.panel-left`**）把内层限制在外层高度内：
+ * 列向父容器里 `flex:1` 让内层占满外层高度、`minHeight:0` 允许内容高于外层时收缩 ⇒ 内容区得到
+ * 确定高度、开始滚动。**用数字值**（`tests/user-visible` 客户语言候选计数把 style 里的字符串
+ * 字面量也计入冻结基线：`height:'100%'` 会让候选 1853→1854，故不用字符串）。
+ */
+const INNER_NAV_FITS_OUTER: React.CSSProperties = { flex: 1, minHeight: 0 };
+
 const LeftPanel: React.FC = () => {
-  const open = useAppStore((s) => s.leftPanelOpen);
+  // T5a/B2: 收起态＝store 唯一真值（leftPanelCollapsed）；本组件只消费，不另存本地开合态
+  const leftPanelCollapsed = useAppStore((s) => s.leftPanelCollapsed);
+  const open = !leftPanelCollapsed;
   const searchQuery = useAppStore((s) => s.searchQuery);
   const setSearchQuery = useAppStore((s) => s.setSearchQuery);
   const workspaces = useAppStore((s) => s.workspaces);
@@ -85,7 +101,8 @@ const LeftPanel: React.FC = () => {
         }
         setConversations(sessions.map((s) => ({
           id: typeof s.id === 'string' ? s.id : '',
-          title: typeof s.title === 'string' && s.title.length > 0 ? s.title : `会话 ${typeof s.id === 'string' ? s.id.slice(-6) : ''}`,
+          // B3：没有名称时不印 id 尾号（词典 §2.7-K 兜底「未命名的业务对象」）
+          title: typeof s.title === 'string' && s.title.length > 0 ? s.title : '未命名的业务对象',
           preview: typeof s.phase === 'number' ? `阶段 ${s.phase}` : '',
           updatedAt: typeof s.updatedAt === 'string' ? s.updatedAt : '',
         })).filter((c) => c.id !== ''));
@@ -166,7 +183,7 @@ const LeftPanel: React.FC = () => {
   const collapsedCaps: CapabilityId[] = ['reach', 'loops', 'action', 'ga'];
 
   return (
-    <nav className={`panel-left ${open ? 'open' : 'closed'}`}>
+    <nav className={`panel-left ${open ? 'open' : 'closed'}`} style={INNER_NAV_FITS_OUTER}>
       <div className="left-panel-header">
         {ICON_ITEMS.map((item) => {
           const Icon = item.icon;
@@ -207,7 +224,7 @@ const LeftPanel: React.FC = () => {
                   className={`cap-item${active ? ' active' : ''}${disabled ? ' disabled' : ''}`}
                   onClick={() => handleCapClick(cap)}
                   aria-disabled={disabled}
-                  title={disabled ? '仅 GA 可用' : capabilityLabel(cap)}
+                  title={disabled ? '仅顾问可用' : capabilityLabel(cap)}
                 >
                   <span className="cap-ico"><Icon size={16} strokeWidth={2} /></span>
                   <span className="cap-label">{capabilityLabel(cap)}</span>
@@ -226,11 +243,11 @@ const LeftPanel: React.FC = () => {
             <div className="cap-section-title">导航</div>
             <button className="cap-item" data-cap="nav-scan" onClick={() => setActiveView('scan')}>
               <span className="cap-ico"><Building2 size={16} strokeWidth={2} /></span>
-              <span className="cap-label">企业扫描</span>
+              <span className="cap-label">数据核对</span>
             </button>
             <button className="cap-item" data-cap="nav-dsh" onClick={() => setActiveView('dsh')}>
               <span className="cap-ico"><Terminal size={16} strokeWidth={2} /></span>
-              <span className="cap-label">DSH 会话</span>
+              <span className="cap-label">本次分析</span>
             </button>
             <button className="cap-item" data-cap="nav-conv" onClick={() => { setActiveSection('conversations'); setActiveView('chat'); }}>
               <span className="cap-ico"><MessageSquare size={16} strokeWidth={2} /></span>
@@ -243,6 +260,10 @@ const LeftPanel: React.FC = () => {
             <button className="cap-item" data-cap="nav-settings">
               <span className="cap-ico"><Settings size={16} strokeWidth={2} /></span>
               <span className="cap-label">设置</span>
+            </button>
+            <button className="cap-item" data-cap="nav-goal" onClick={() => setActiveView('goal')}>
+              <span className="cap-ico"><Target size={16} strokeWidth={2} /></span>
+              <span className="cap-label">目标</span>
             </button>
           </div>
 

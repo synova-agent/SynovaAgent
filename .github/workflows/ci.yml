@@ -15,21 +15,13 @@ on:
   #   （与 D515 同族坑）。故本行是 M3（开 merge queue）的物理先决条件，必须先于开队列合入。
   # 为何不能只靠 pull_request: 队列走的是 merge_group 事件，PR 事件不在队列合入路径上。
   merge_group:
-  # ── D1039 安全网②③（①②③ 全貌见 control-tower-tests job 头注释块）──────────────────
-  # ② 手动强制: 判据误判/排障时人工强制跑 control-tower 重活（默认 false，不改变日常行为）。
+  # ── 手动触发（#1490/PR #1491：旧 D1039 安全网② `force_control_tower_tests` 输入随
+  #    control-tower-tests job 一并删除，不再留死开关）──────────────────────────────────
   workflow_dispatch:
-    inputs:
-      force_control_tower_tests:
-        description: "安全网②: 强制跑 control-tower 重活（绕过路径判据；其余 job 照常跑）"
-        type: boolean
-        default: false
-  # ③ 周期兜底: 每 7 天（周日 20:00 UTC）无条件全量跑一次 control-tower 重活。
-  #   用途: 判据路径集漂移 / 门禁腐化，在"长时间不碰控制塔路径"的静默期也能暴露（最坏延迟 7 天）。
-  #   其余 job 在本 run 里**保持原始行为（恒跑）**——不额外加 job 级 if:（队长 D1039 裁决:
-  #   多 9 处 job 级 if = 把"必需 context 可能被 skip"的风险面从 2 个扩到 12 个，收益仅省 ~326s/周）。
-  #   D1147 新增的 3 个 job 不受此裁决约束: 它们**不承载必需 context**（advisor 腿 + 触发 job），
-  #   故 job 级 if: 不引入"必需 context 被 skip"风险；且它们的门控是**路径触发**（非 schedule 门控），
-  #   在 schedule/dispatch 下按安全网②③ 无条件跑（见文件末 D1147 段）。
+  # ③ 周期兜底（D1147）：每 7 天（周日 20:00 UTC）跑一次，供 windows 顾问腿取平台信号。
+  #   #1490/PR #1491：原"无条件全量跑 control-tower 重活"语义随 control-tower-tests /
+  #   control-tower-windows-advisory 两个 job 退役而失效；本入口现只服务 D1147 的双 test-kit 顾问腿。
+  #   其余 job 在本 run 里**保持原始行为（恒跑）**——不加 job 级 if:。
   schedule:
     - cron: "0 20 * * 0"
 
@@ -40,17 +32,15 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# ═══ W2-C（#1239）· GitHub 集成测试腿保留的 4 道只报门禁 ═════════════════════
+# ═══ W2-C（#1239）· GitHub 集成测试腿保留的只报门禁 ═════════════════════
 # Gitea = 权威腿／唯一阻断；GitHub = 集成测试腿／只报不拦。以下调用仍用 step 级
 # `continue-on-error: true`，命令与原始日志保留，job 内其余判定保持真阻断：
-#   ① scripts/control-tower/verify-parallel.sh
-#        → job quality / step「Verify parallel declaration (D540…)」
-#   ② scripts/workflow/check-brief-vs-code.sh
-#        → job checker-review / step「Brief vs Code consistency」
 #   ③ scripts/ci/golden-case-checker.ts
 #        → job golden-case / step「Run golden case F1 gate」
 #   ④ scripts/ci/diagnosis-quality-check.sh
 #        → job golden-case / step「Run diagnosis quality check」
+# #1490/PR #1491 退役：① `verify-parallel.sh`（job quality 已删）与
+#   ② `check-brief-vs-code.sh`（job checker-review 已删）两道只报门禁连同其调用脚本一并删除。
 # 旧 gate-integrity 与 all-checks-passed 已按 #1385／#1379 裁定 B 退役。
 # 已知限制: GitHub 腿无法在本机触发/观测（本机无 GitHub 凭据）⇒ 本腿"绿"须队外/合并后核。
 
@@ -70,7 +60,9 @@ jobs:
     #   若 15 分钟仍被杀，则不是超时问题而是 shard 不均/测试挂死（另卡）。
     timeout-minutes: 15
     name: Vitest (${{ matrix.shard }})
-    # D1111/A3 缺陷 B 修（研究院 A3 提案，机械实现）: 上游 quality 红时，job 级无 `if:` ⇒ 本 job
+    # #1490/PR #1491: 旧 `needs: quality` 已删除（quality 为旧治理 job，已退役）。
+    #   本 job 现无上游依赖 ⇒ 恒被调度；`if: !cancelled()` 保留（时间线取消时不再硬跑）。
+    # D1111/A3 缺陷 B 修（研究院 A3 提案，机械实现）: 上游红时，job 级无 `if:` ⇒ 本 job
     #   被 skip ⇒ 两个**必需 context**（Vitest (1/2) / (2/2)）不产生 check-run ⇒ GitHub 报
     #   「N of 12 required status checks are expected」⇒ PR 永久 blocked，而不是显示一个红。
     #   （实证: ci-red-baseline.txt:24 记 `Vitest (1/2)` 已列 owner=CTO-Mac 的存量红。）
@@ -282,32 +274,6 @@ jobs:
       # 拆接线、>1000 行文件、l4 import）——从未入 CI 故腐化未察。修复归编码线
       # （CT-51 队列），修复一个入列一个；全绿后本 job 收敛为跑全目录。
 
-  # ══ D1039: control-tower 重活「按需跑」—— 判据唯一载体 = scripts/control-tower/ci-signal-classify.sh ══
-  # 🔴 调度约束：保留本 job 的无 job 级 if:/paths: 形态，避免集成测试腿因事件或路径漏报。
-  #   旧 GitHub required-context 清单已随 #1385 退役；当前唯一合并权威为 Gitea core-gates / core。
-  #   ⚠️ `(windows-latest)` 自 D1147 起**已不是必需 context**（降级为顾问 job，见文件末 D1147 段）
-  #   —— 它现在**必须**带 job 级 `if:`（路径触发），而正是这一点使它不能是必需 context。
-  #   **禁止 job 级 `paths:` 过滤**——job 不被创建 ⇒ 不产生 check-run ⇒ 必需 context 永不报告
-  #   ⇒ PR 永久 blocked。同型事故原文: 405 "12 of 12 required status checks are expected."
-  #   （docs/synova/coordination/周报-20260922.md:58）；D971「必需检查三路修复」即治此类
-  #   （git log 0e8b6420: test/golden-case 改 needs + if: always() + 首步显式 gate）。
-  #   ⇒ 本 job **恒被调度**（不加 job 级 if: / paths:），只在 job 内用 step 级 `if:` 门控重活：
-  #     被 `if:` 跳过的 step 不影响本 job 以 success 上报必需 context。
-  # ★ 三条安全网（判据可能漏判时，最坏后果 = 多跑一次，绝不 = 该跑没跑）:
-  #   ① fail-safe 判据: 命中才跑重活（见下方 `Classify` step）；判据降级（base 不可解析 /
-  #      git 不可用）⇒ 分类器强制 run=true 全量跑 + stderr 留痕，消费方「可见但不阻断」。
-  #   ② 手动强制: workflow_dispatch 触发本身即无条件跑本 job 重活（见下方重活 step 的 if:）；
-  #      布尔输入 force_control_tower_tests 为该意图的显式/可审计形式（默认 false）。
-  #   ③ 周期兜底: schedule 每 7 天无条件跑（本 run 里其余 job 保持原始恒跑行为，不加门控；
-  #      D1147 新增的 3 个 job 亦不加门控，顾问腿在 schedule 下按安全网②③ 无条件跑）。
-  # ✎ 触发/不触发清单指针: 路径集（super-set 口径 = 今天会触发全量 CI 且控制塔域可能受影响的）=
-  #   .github/workflows/**（全体 workflow，不止 ci.yml —— check-progress-freshness.test.sh:42 真会
-  #   grep progress-freshness-watchdog.yml）｜ .gitattributes（*.sh eol=lf 检出层，不覆盖=净回归）
-  #   ｜ .gitmodules ｜ scripts/**（全树）｜ tests/control-tower/** ｜ tests/doc-system/**
-  #   ｜ tsconfig*.json ｜ package.json。
-  #   分类器 RULES 表为唯一判据（逐条理由在该脚本注释内）；改路径集必须同步
-  #   tests/control-tower/ci-signal-classify.test.sh 的判别性夹具。
-  # ══════════════════════════════════════════════════════════════════════════════════════════
   integration-check:
     # T3: timeout-minutes 基线（口径 = 只取 success；n=12；as_of=2026-10-02T12:45:00+08:00；
     # 公式 = max(P95×1.5, 中位数×3)）：audit 1 / Test-Kit(ubuntu) 1 / Golden Case 2 /
@@ -371,6 +337,13 @@ jobs:
         if: steps.docsonly.outputs.docs_only != 'true'
         run: bash scripts/workflow/check-integration.sh
 
+
+  # ═══ D-E/③（创始人 2026-10-07 批准）: npm audit job 退役 ═══
+  # 退役依据: continue-on-error + 2026-08-16 创始人裁决豁免（33 漏洞在 node-gyp 编译链，
+  #   非运行时攻击面）⇒ 黄灯挂 50 天零消费方；每日占 ~1 分钟 runner 与一个 check-run 噪音。
+  # 退役方式: 删 job 块 + 本注释留痕。复活条件: 上云/公网化（原豁免触发升级条件）⇒ 新卡重建。
+  # 残留职责: 依赖面安全回归由 CI 外的定期人工审计 + 上云前专项承接。
+
   golden-case:
     # T3: timeout-minutes 基线（口径 = 只取 success；n=12；as_of=2026-10-02T12:45:00+08:00；
     # 公式 = max(P95×1.5, 中位数×3)）：audit 1 / Test-Kit(ubuntu) 1 / Golden Case 2 /
@@ -380,8 +353,9 @@ jobs:
     name: Golden Case F1 Gate
     needs: test
     # D1111/A3 同族修（缺陷 B 第二处）: 本 job 亦承载**必需 context**（Golden Case F1 Gate）
-    #   且 needs: test；上游 quality/test 任一红 ⇒ 无 job 级 `if:` 即被 skip ⇒ context 消失 ⇒
+    #   且 needs: test；上游 test 红 ⇒ 无 job 级 `if:` 即被 skip ⇒ context 消失 ⇒
     #   PR 永久 blocked。同 test job 口径：`!cancelled()` 保证「红要红得出来」。
+    #   （#1490/PR #1491：原"上游 quality/test"表述里的 quality 已随旧治理 job 删除。）
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:

@@ -1,18 +1,18 @@
 /**
  * global-analyzer.ts — 全局进化引擎 (L0 进化层｜第三层)
  *
- * 每月触发。跨组织聚合学习 → 更新行业扩展 JSON 文件。
+ * 每月触发。跨组织聚合学习 → 产出行业阈值建议。
  * 人工审核门禁。灰度发布。可回滚 (由 rule-version-manager 管理)。
  *
  * 核心功能:
- *   1. aggregateIndustryBaseline() — 聚合行业哨兵阈值 → thresholds.json
+ *   1. aggregateIndustryBaseline() — 聚合行业哨兵阈值 → thresholdSuggestions
  *   2. discoverIndustryPatterns() — 跨组织模式识别 → common-pitfalls.md
  *
  * 数据隐私: 只提取统计特征 (median/p25/p75), 不提取个体数据。
- * 文件驱动: 产出写入 extensions/industries/{name}/ 目录, 不改 TypeScript。
+ * 内容边界: 默认只返回建议，不改 extensions/industries/{name}/ 或 TypeScript。
  */
 
-import { writeFileSync, existsSync, mkdirSync, readFileSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { createLogger } from '@synova/logger';
 import type {
@@ -27,7 +27,6 @@ const log = createLogger('evolution/global-analyzer');
 
 // ═══ 扩展目录 ═══
 
-const INDUSTRIES_DIR = join(process.cwd(), 'extensions', 'industries');
 const EVOLUTION_DIR = join(process.cwd(), 'extensions', 'evolution');
 const THRESHOLDS_FILE = join(EVOLUTION_DIR, 'default-thresholds.json');
 
@@ -90,7 +89,7 @@ function loadDefaultThresholds(): Record<string, { warning: number; critical: nu
 
 /**
  * 聚合指定行业的哨兵得分 → 计算行业中位数 → 与通用阈值对比 →
- * 写入行业专属 thresholds.json。
+ * 返回行业专属阈值建议；默认不写内容文件。
  *
  * @param industry 行业名称 (对应 extensions/industries/{name}/)
  * @param l3 L3WriteAPI 实例 (用于 getSentinelStats)
@@ -137,7 +136,7 @@ export async function aggregateIndustryBaseline(
     thresholdSuggestions: suggestions,
   };
 
-  // 写入 JSON 文件
+  // 聚合始终只生成建议，内容写入由人工批准的④提案链承担。
   writeIndustryThresholds(industry, baseline);
 
   log.info({
@@ -150,44 +149,18 @@ export async function aggregateIndustryBaseline(
 }
 
 /**
- * 将行业基线与阈值建议写入 extensions/industries/{name}/thresholds.json。
+ * 返回行业阈值建议；所有调用均不写内容文件，并记录禁用信号。
  */
-export function writeIndustryThresholds(industry: string, baseline: IndustryBaseline): void {
-  const dir = join(INDUSTRIES_DIR, industry);
-  if (!existsSync(dir)) {
-    mkdirSync(dir, { recursive: true });
-  }
-
-  const filePath = join(dir, 'thresholds.json');
-  const thresholds: Record<string, { warning: number; critical: number }> = {};
-
-  // 从哨兵统计提取行业中位数作为阈值
-  for (const stat of baseline.sentinelStats) {
-    const defaultThreshold = loadDefaultThresholds()[stat.sentinelId];
-    thresholds[stat.sentinelId] = {
-      warning: defaultThreshold?.warning ?? 0.5,
-      critical: defaultThreshold?.critical ?? 1.0,
-    };
-  }
-
-  // 应用调整建议 (用行业中位数覆盖)
-  for (const suggestion of baseline.thresholdSuggestions) {
-    if (thresholds[suggestion.sentinelId]) {
-      thresholds[suggestion.sentinelId] = {
-        ...thresholds[suggestion.sentinelId],
-        critical: suggestion.industryMedian,
-      };
-    }
-  }
-
-  const output = {
-    industry,
-    aggregatedAt: baseline.aggregatedAt,
-    thresholdOverrides: thresholds,
-  };
-
-  writeFileSync(filePath, JSON.stringify(output, null, 2), 'utf-8');
-  log.info({ industry, path: filePath, thresholdCount: Object.keys(thresholds).length }, '行业阈值已写入');
+export function writeIndustryThresholds(
+  industry: string,
+  baseline: IndustryBaseline,
+  options: { persist?: boolean } = {},
+): IndustryBaseline['thresholdSuggestions'] {
+  log.warn(
+    { industry, code: 'CONTENT_WRITE_DISABLED', persistRequested: options.persist === true },
+    '行业阈值内容写入已禁用 — 空调用仅返回建议',
+  );
+  return baseline.thresholdSuggestions;
 }
 
 /**
@@ -289,7 +262,7 @@ function generateProposalId(): string {
  *
  * @param industry 关联行业
  * @param suggestions 阈值调整建议列表
- * @param memoryStore 可选 — 用于评估影响范围
+ * @param memoryStore 可选 — 用于持久化提案，供查询与人工审批
  * @returns 提案
  */
 export async function generateThresholdProposal(
@@ -425,8 +398,12 @@ export async function approveProposal(
       return null;
     }
 
-    // 2. 渐灰发布阈值变更
-    const pool = orgPool && orgPool.length > 0 ? orgPool : ['default'];
+    // 2. 渐灰发布阈值变更（目标租户必须由调用方从认证上下文派生；空池 fail-closed）
+    const pool = orgPool ?? [];
+    if (pool.length === 0) {
+      log.warn({ proposalId, degraded: true }, '审批无合法目标租户 — 拒绝灰度发布');
+      return null;
+    }
     const thresholdInput = proposal.changes.map(c => ({
       sentinelId: c.sentinelId,
       warning: c.to.warning,
@@ -434,7 +411,13 @@ export async function approveProposal(
     }));
 
     // 第一阶段: 10% 灰度
-    await rvm.gradualRollout({ orgPool: pool, percentage: 10, thresholds: thresholdInput });
+    const rollout = await rvm.gradualRollout({
+      snapshotId, orgPool: pool, percentage: 10, thresholds: thresholdInput,
+    });
+    if (rollout.proposalsCreated === 0) {
+      log.warn({ proposalId, targetOrgs: rollout.orgs.length, degraded: true }, '审批未落任何阈值提案 — 不标记 approved');
+      return null;
+    }
 
     // 3. 更新提案状态
     proposal.status = 'approved';

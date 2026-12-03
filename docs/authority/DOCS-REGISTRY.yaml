@@ -9,6 +9,34 @@
 
 documents:
 
+  - id: DOC-1530-01
+    type: devdoc
+    path: docs/synova/coordination/编码指令-1530-阈值运行时实现-20261128.md
+    status: active
+    owner: CTO
+    note: "#1530 阈值运行时实现 DEV DOC v1.4（T3 收口：取消自动调整、proposal 持久化与审批租户 fail-closed；T1 合并 cc620d1b5、T2 合并 872f9c58a、T3 合并 c03755e18；三轮复核 15548/15574/15593，最后 P1 由 CTO 亲手修复；U10–U17 登记）；sha256 93B4086E82ED342212D0F8CA226BC40C3AC9DEAF97494A943F1AED802E1EECC3（40873 B）。"
+
+  - id: DOC-1528-01
+    type: devdoc
+    path: docs/synova/coordination/只读复核-WorkBuddy现状报告-20261128.md
+    status: active
+    owner: CTO
+    note: "#1528 阈值裁定落地同期复核件：WorkBuddy 现状报告七项关键判断逐条裁定 + 6 处补正（④a 两张表、决策台账 GOAL 锚点不可用、目标面无 UI 等）；base a3d45b00d；静态核查，测试未运行；sha256 AA22C9B7D6D8E8BB27646E2C5009BCAC41F068974F82151A5BACBE578BCA910C（18021 B）。"
+
+  - id: DOC-1528-02
+    type: devdoc
+    path: docs/synova/coordination/编码指令-首片目标结果回验闭环-20261128.md
+    status: active
+    owner: CTO
+    note: "首片 DEV DOC v1.8（v1.4 关卡 A 五轮通过；v1.5 U12；v1.6 解除 U12；v1.7 关闭 U6/U10/U11；v1.8 修正 B12 与 §5.5 冲突，契约零变更）：目标→决定→行动→结果回验→链式召回，单目标单经营面；写集含 decision-capture 扩字段、outcome-verification（④c）、goal-navigation-service/port、queryNodesStrict、workspace-data 4 端点；零迁移/零 UI；时间注入 Clock；U6=#1537、U10 已钉入、U11=方案 A（L2 接缝→captureDecision，不声称 §4.4 ③）；**B12：内部"不存在"⇒503，404 仅由端口严格读决定**；sha256 40B8AF22765E9AED0F9CD713E6EF6FC5D01447EC8ECF1332172B3F9D052DB159（76188 B）。"
+
+  - id: DOC-1520-01
+    type: devdoc
+    path: docs/synova/coordination/编码指令-ingest-v0-V3-哨兵阈值评估-20261125.md
+    status: active
+    owner: CTO
+    note: "#1520 ingest v0 V3 首个销售哨兵（客户目标达成）DEV DOC v2.1＋§11 本体层 v2.11 对齐（冻结）；关卡 A 四轮整改 10→4→2→0，结论可交付 coding（0 阻塞）；base ff5b94f53；sha256 E02CD20B7725AB81FE5A33C690C6E3C6B720CD5BB301DFCA1CD26FF44254524B（39215 B）；创始人 2026-11-26 四条裁定已落；v2.1（#1528）按创始人 2026-11-28 阈值归属裁定：B1/B2 由待裁改已裁、sourceType 四类词表（thresholdSource=customer_target 保留为别名）、每对象 threshold 输出、enhanceApplicable:false 声明、去掉 L2 直读口径。"
+
   - id: DOC-1456-01
     type: devdoc
     path: docs/synova/coordination/编码指令-1456-win-backend-spawn-20261123.md
@@ -516,7 +544,7 @@ documents:
     path: docs/synova/extensions内容面规范-v0.1-镜像.md
     status: active
     owner: synova-governance-converge
-    note: "extensions 内容面规范 v0.1 镜像（源=院方规范；#253 `0bdaec491` 合入但未登记台账 ⇒ D782 D2 登记门禁在后续分支上恒红，K12-01 段二合并时按门禁要求补登）。产品宪章 §5.6/§5.7 与 K12/K4 多张卡面引用此规范。"
+    note: "extensions 内容面规范 v0.1 镜像（源=院方规范；#253 `0bdaec491` 合入但未登记台账 ⇒ D782 D2 登记门禁在后续分支上恒红，K12-01 段二合并时按门禁要求补登）。产品宪章 §5.1/§5.2 与 K12/K4 多张卡面引用此规范。"
 
   - id: DOC-0258
     type: governance
@@ -734,7 +762,7 @@ documents:
     path: docs/specs/ontology/本体层规范-v2.11.md
     status: active
     owner: CTO
-    note: "② 本体层执行规范（目标态）定稿镜像；权威源在院方；8 项技术决策＋9 处必改＋C1–C3 勘误已落。"
+    note: "② 本体层执行规范（目标态）定稿镜像；权威源在院方；8 项技术决策＋9 处必改＋C1–C3 勘误已落。2026-11-28（#1528）依创始人裁定**产品仓覆盖 §11.3/§11.6 阈值口径**（定义归③内容、②档仅治理档位、客户生效值归④四类来源、客户文件只作提案经③写④、运行时顺序与显式失败、输出字段、报警与增强同规则、禁运行期回写；旧 L1/L1.5/L2 直读与‘④d 不放阈值’废止）；院方同步后以原件为准，覆盖为单 commit 可 revert。"
 
   # ---- CTO 2026-10-20：产品宪章 v8.3 镜像存档（取代 v8.1 镜像）----
   - id: DOC-0225
@@ -2061,21 +2089,21 @@ documents:
     path: decisions/implemented/product/2026-11-15-goal-navigation-enterprise-context.md
     status: active
     owner: CTO
-    note: "创始人确认⑤为目标驱动的持续经营导航；②①③④共同构成跨模型企业上下文与验证核心；含链式召回；已落入当前执行版宪章v8.5。"
+    note: "创始人确认⑤为目标驱动的持续经营导航；②①③④共同构成跨模型企业上下文与验证核心；含链式召回；已落入当前执行版宪章v8.7。"
 
   - id: DOC-1336
     type: decision
-    path: docs/synova/产品宪章-v8.5-修订稿.md
+    path: docs/synova/Synova产品宪章.md
     status: active
     owner: CTO
-    note: "创始人裁定当前执行版：⑤持续经营导航、②①③④企业上下文、双向链式召回、因果验证与A/B原则；院方原件同步另行完成。"
+    note: "创始人2026-11-28裁定当前执行版v8.9（#1528）：在v8.8（经营经验形成与链式召回、CompanyOS边界）基础上**只新增§4.3.2阈值职责与来源分层**——定义/方向/适用指标/报警·增强语义/默认先验归③内容、②档只作变更治理档位不入本体结构、客户当期生效值归④并区分customer_target/customer_measured/calibrated/manual_approved四类来源（实测不是阈值）、manifest/行业/专业承载默认、客户文件只作提案经③写④、运行时顺序与显式失败、输出含来源/期间/版本/状态/实际选中来源、报警与增强同规则、禁运行期回写extensions/**/thresholds.json；旧数字层映射废止（按语义角色表述）；sha256 020D1F52EB37A875099564A00653C536A7A52BC74B8761864BC4D7D8BC0AE0DB（37755 B）；院方原件同步另行完成。"
 
   - id: DOC-1337
     type: governance
     path: docs/synova/Synova-首个客户主线-总体施工规格与Win-CTO交接-v1.0-2026-11-15.md
     status: active
     owner: CTO
-    note: "首个客户主线总体施工与Win CTO交接入口；链式召回和双向经营回放施工契约；不替代各票Mandate。"
+    note: "首个客户主线总体施工与Win CTO交接入口v1.7（#1528）：在v1.6基础上新增§3.1.1阈值归属与来源分层（含sourceType词表、层编号语义角色对照、运行时顺序与显式失败、输出契约、报警/增强同规则、7条验收）、阶段3完成标准补阈值/正向观测项；§13为「院方镜像覆盖说明」（2026-11-28 依创始人裁定产品仓覆盖本体规范v2.11 §11.3/§11.6、不留两说、单commit可revert）；§1.2.1 指针同步v8.9；不替代各票Mandate；sha256 C36340DB4097DFCA0020222C8189459C916572193BFE1DF0B41EB01F1353B246（52917 B）。"
   # ---- #1394：post-commit 审计默认关闭与活性指令清扫 ----
   - id: DOC-1394-01
     type: governance
@@ -2109,3 +2137,160 @@ documents:
     status: draft
     owner: CTO
     note: "#1463 合并凭证链路乙类 A 类送审件（只提案、未改脚本）：② POSIX 路径经文件喂 native python 的移植修复（页文件→argv／API 路径→env／合并步 rc 检查）＋ E_NO_TOKEN 降级码；含改动面/风险/三平台回归/改坏必红。甲类（token 第 4 来源 git credential fill）在同 PR 实现，与本提案分 PR。"
+  # ---- #1485 UI 重做（客户界面语言与导航）2026-11-24｜基线 8f9683c11｜合入目标 gitea/main@b84f8dd71｜status=draft 待合入后转 active ----
+  - id: DOC-1485-01
+    type: devdoc
+    path: docs/synova/ui-redo/UI重做-DEV-DOC-20261124.md
+    status: draft
+    owner: CTO
+    note: "UI 重做模块 DEV DOC v1.3（P1 现状审计＋P2 目标 IA/文案/三态/失败态＋P3 分批计划）；基线 8f9683c11（合入目标 gitea/main@b84f8dd71，已含基线且 renderer/src 零差异）；含对交接文档事实更正（白盒非白字）与阻断批无提交导致的次序依赖；关卡 A 已四轮（R1-R3 退回、R4 可交付 coding），阻塞全处理见附二/三/四；本批只派零重叠 T1。"
+  - id: DOC-1485-02
+    type: knowledge
+    path: docs/synova/ui-redo/客户语言词典-v1.0.md
+    status: draft
+    owner: CTO
+    note: "客户语言词典 v1.0：禁用词机器可判清单（§1）＋术语映射表（§2）＋ID/引用规则（§3）＋三态规范（§4）＋失败态规范（§5）＋按宪章 v8.5 ⑤ 目标驱动导航的目标 IA（§6）＋DSH 壳/内容分线四条判据（§7）；后续客户通用语言契约，P3 唯一文案判据。含关卡 A R1 补强 §1.1 可判性分级/§1.2 精确串。"
+  - id: DOC-1485-03
+    type: devdoc
+    path: docs/synova/coordination/编码指令-UI重做-T1-20261124.md
+    status: draft
+    owner: CTO
+    note: "UI 重做 T1 单任务卡（客户语言基线 ratchet）：八字段＋写集闭合（tests/user-visible/** 三件 + 登记行）＋四条硬断言＋T1-A…T1-F 可复跑验收＋五个停点＋六字段回执；不改 electron-renderer/**，零写集重叠于现场阻断修复批。"
+  - id: DOC-1485-04
+    type: knowledge
+    path: docs/synova/ui-redo/DSH-UI借鉴清单-v1.1.md
+    status: draft
+    owner: CTO
+    note: "#1485 DSH UI 借鉴清单 v1.1（数值级）：以锁版 0.2.2-rc.5 实物为准，17 节/14 组可执行契约——窗口五座位、侧栏三态与 6 断点、会话行 32px 网格、输入框 336px=14×24 上限与三职圆钮、权限 chip 28px/460px、模型两级菜单与推理档位、meta 精度（缓存命中不得舍成 100%）、相对时间六档（阈值已实测）、分块长列表、窄化四级、内容宽度轴、sticky+portal、字号令牌、非换皮机判 N1-N5、§17 工具事件行像素配方＋运行态量测；另列「明确不可借/未找到」防冒充。⚠️/❌ 项为我方自定，不得表述为 DSH 做法。"
+  - id: DOC-1485-05
+    type: knowledge
+    path: docs/synova/ui-redo/DSH-UI借鉴清单-v1.0.md
+    status: superseded
+    owner: CTO
+    note: "#1485 借鉴清单旧版 v1.0（已被 DOC-1485-04 的 v1.1 取代：补入相对时间阈值实测、工具事件行源码实证与运行态量测）。文件已改名为 -v1.1.md，保留本条以追溯；旧路径不再存在，故 status=superseded 不参与存活检查。"
+  - id: DOC-1485-06
+    type: devdoc
+    path: docs/synova/coordination/编码指令-UI重做-T2-20261124.md
+    status: draft
+    owner: CTO
+    note: "#1481 T2 单任务卡 v2（纯样式批：白盒根因修复 B1）：经关卡 A 退回后重写，16 阻塞全处置。九项齐（含模块锚）＋冻结基线 84 标签/34 类/13 无规则/25 裸控件＋四臂验收（字面类名/裸控件/表达式/基样式属性）＋A3 阻断范围裁定＋A4 color-scheme 与 * 收窄＋§2 环境前置＋§13 派单前十项（⑩载体已于 142306c90 出库，替代锚=#1481 正文+DEV DOC §6.2，CTO 裁定不伪造 hash）。窗口最小尺寸拆为 T2b。"
+  - id: DOC-1485-07
+    type: devdoc
+    path: docs/synova/coordination/只读审计-UI重做-A-主进程客户面-20261124.md
+    status: draft
+    owner: CTO
+    note: "#1481 只读审计 A（主进程客户面）：托盘菜单/系统通知/离线页/第二登录实现（U-2、U-3）。只读、零代码，产出 docs/synova/ui-redo/主进程客户面审计-*.md；每条客户可见字符串带 path:line 并按《词典》§1/§2 判定；H 级不许自行升 M。"
+  - id: DOC-1485-08
+    type: devdoc
+    path: docs/synova/coordination/只读审计-UI重做-B-T1债单分档-20261124.md
+    status: draft
+    owner: CTO
+    note: "#1481 只读审计 B（T1 债单 392 条分档核对）：从 ui-redo-t1 分支用 git show 只读取 allowlist（禁复制成第二真源），按渲染面五类分档，产出 T4 精确 checklist；与 DEV DOC §2.1 C1-C8 对账；映射表缺项须报 CTO 不许自创。"
+  - id: DOC-1485-09
+    type: research
+    path: docs/synova/ui-redo/主进程客户面审计-20261124.md
+    status: draft
+    owner: CTO
+    note: "#1481 只读审计 A 产出（主进程客户面）：托盘/通知/离线页/第二登录实现逐条 path:line＋《词典》§1/§2 判定。CTO 验收通过（委托 10/10 覆盖、7 条高危抽样全一致、21 文件 184 处引用零越界）。最重发现：app/login.html 与 /api/auth/login 契约失配＋密码框 disabled ⇒ 从未可用（裁定退役）；P0 双通知＋5 分钟重复（归 T6）。可达 M=2。"
+  - id: DOC-1485-10
+    type: research
+    path: docs/synova/ui-redo/T1债单-分档核对-20261124.md
+    status: draft
+    owner: CTO
+    note: "#1481 只读审计 B 产出（T1 债单 392 条分档核对）：逐条按渲染面五类分档（客户面 179/值域 69/比较 67/夹具 0/数据驱动 77），聚合成 97 个渲染位作为 T4 执行清单；与 DEV DOC §2.1 C1-C8 对账发现 13 个漏点；证明 T1 的 why 分档误判 9 条、漏判 10 条；指出 392 清零不可达（221 条结构性不可销账）。"
+  - id: DOC-1485-11
+    type: devdoc
+    path: docs/synova/coordination/编码指令-UI重做-T1.1-20261124.md
+    status: draft
+    owner: CTO
+    note: "#1481 T1.1 单任务卡：扫描根扩到 electron/** 与 app/**；R2-18/R2-07 大小写不敏感；R2-05 收 email/phone/wechatId；P0 单列 R2-20；按审计 B 的 179 条重分 why 并重冻结基线。写集仅 tests/user-visible/** 三文件；四条硬断言保留并加第 5 条（app/login.html 的 GA 与 main.cjs 的 critical 必须在册、删掉必红）。"
+  - id: DOC-1485-12
+    type: devdoc
+    path: docs/synova/coordination/编码指令-UI重做-login退役-20261124.md
+    status: frozen
+    owner: CTO
+    note: "#1481 独立小批：app/login.html 退役（审计 A 证实与 /api/auth/login 契约失配且密码框 disabled ⇒ 从未可用）。含文件删除：§4 要求逐个文件核消费者、禁止目录级通配删除；写集逐个明列（login.html/auth.js/server.ts/setup-guide-retired.test.ts/main.cjs 回落/部署文档）；验收含 404 机器判、无残留引用（排除历史文档）、主登录用户可见回归、构建未受影响。"
+  - id: DOC-1485-13
+    type: devdoc
+    path: docs/synova/coordination/编码指令-UI重做-T2b-20261124.md
+    status: draft
+    owner: CTO
+    note: "#1481 T2b 单任务卡（窗口最小尺寸，从 T2 拆出）：写集仅 electron/main.cjs 两参数；取值由 CTO 钉死 minWidth=240+400+320+40=1000、minHeight=48+400+28+24=500（用展开态令牌，非 T5 的 264/300）；验收含参数自检、拖到最小后三栏可用（中栏>=400、无横向滚动、关键按钮在视口内）、两条改坏必红。"
+  - id: DOC-1485-14
+    type: devdoc
+    path: docs/synova/coordination/编码指令-UI重做-旧网页版退役-20261124.md
+    status: draft
+    owner: CTO
+    note: "#1481 退役批：app/ 旧网页版（D96，34 文件：13 html/14 js/7 css）整体下线。创始人裁定「退役，安全地退役」。含 34 文件逐个证据表、7 处消费者同步摘除、3 份部署文档改写、P0-P5 六阶段顺序（先摘挂载后删文件，每步可单独回退）、A1-A6 验收（含路由全不可达、无残留引用按附十七口径、桌面端两条路径用户可见回归、退役后八项能力证明）。禁止目录级通配删除；/app/setup.html 的 410 契约保留（T2/T7/T8 依赖）。"
+  - id: DOC-1485-15
+    type: devdoc
+    path: docs/synova/product-lines/ui/UI-CONTRACT.md
+    status: draft
+    owner: CTO
+    note: "#1481/#1480 双线 UI 契约 v1 落库（contractBase 712b1e418）：只覆盖「企业分析会话/瓶颈假设」一个输出面。双署名——数据侧 L1/L2+L3 数据形状由数据侧 CTO 冻结；UI 侧补 §4.3 客户语言词典（22 行映射）。含 §3.1 阻断批核对结果：#1482 系 UI CTO 以重复票关闭（与 #1480 逐字相同），正本 #1480 仍 open，B1 已修（PR #1496/merge 9d35b2383）、B2-B6 未修 ⇒ components/** 禁改继续有效。"
+  - id: DOC-1485-16
+    type: devdoc
+    path: docs/synova/coordination/编码指令-UI重做-T4-B3-20261125.md
+    status: draft
+    owner: CTO
+    note: "#1481 T4 任务卡，**所属阻断项 B3**（契约 v1.1 §3.2 机器判①要求标注）。写集：新建 lib/words/**（词典单一真源）＋ 8 个组件 ＋ 4 个 lib/*.ts 的 message 文案；不改 dsh-run-store.ts/contracts.ts（§3.3 例外归数据侧）、不改 interface。验收 A1 默认渲染禁词 grep（契约 §4.3 范围）、A2 T1 ratchet 绿且 allowlist 392→N 并给删除明细、A3 技术详情默认收起 DOM 断言、A4 真机点击＋双主题；顺带补 B1 欠的真实界面双主题对比度实测（不计入 B3 验收）。"
+  - id: DOC-1485-17
+    type: devdoc
+    path: docs/synova/coordination/编码指令-UI重做-T4b-B3剩余-20261125.md
+    status: draft
+    owner: CTO
+    note: "#1481 T4b 任务卡，所属 B3（剩余 39 位）：写集仅 5 个组件（RightPanel/LlmSetupCard/NotificationCenter/DshLoginPanel/LeftPanel），**不碰 lib/words（B5 拥有）与 DshRunPanel（B5 写集）**。验收 A1 禁词、A2 ratchet 文件数须仍 45 且 295→N、A3 R2-17 四类空态、A4 真机。含并行运行时规则（谁先到谁用、B5 优先）。"
+  - id: DOC-1485-18
+    type: devdoc
+    path: docs/synova/coordination/编码指令-UI重做-T3a-B5-20261125.md
+    status: draft
+    owner: CTO
+    note: "#1481 T3a 任务卡，所属 B5（空态包装）：只做骨架与文案，**不拼真值**（outcomeStatus/insufficient 仍 proposed）。四分支 insufficient_data/invalid_output/no_output/**unknown（暂无法判定，不得冒充成功）**；不渲染四要素占位。写集 DshRunPanel.tsx + lib/words/index.ts（本批独占）＋可新建 HypothesisEmptyState。验收 A1 不渲染假设卡、A2 四分支 DOM（含 unknown 改坏必红）、A3 ratchet、A4 真机优先占运行时。"
+  - id: DOC-1485-19
+    type: devdoc
+    path: docs/synova/coordination/编码指令-UI重做-T5a-B2-20261125.md
+    status: draft
+    owner: CTO
+    note: "#1481 T5a 任务卡，所属 B2（边栏可收起/恢复）：写集 LeftPanel/TitleBar/App/app-store/useKeyboard；**只做 B2，不做导航结构重排与视觉体系替换**（契约 v1.1 §3.2 冻结到 B1–B6 全验收）。核心 Done：可见收起/恢复控件（收起后仍可见）+ 一键两态 + 宽度过渡 + 状态保持 + 死项清零 + aria-expanded。含基线口径裁定：候选总数只作下界参考不再要求相等，减少须给原因。"
+  - id: DOC-1485-20
+    type: devdoc
+    path: docs/synova/coordination/编码指令-UI重做-T4c-B3测试同步-20261125.md
+    status: draft
+    owner: CTO
+    note: "#1481 T4c 任务卡，所属 B3：同步 tests/scan-ui/scan-wiring.test.ts:14 的过时断言（企业扫描→数据核对，T4b 已改产品文案，测试仍断言旧字面量 ⇒ main 红）。只改测试、不改产品代码；A2 要求改回旧文案必红（证明仍在守文案）。唯一该文件；git grep 实测仅此一处过时。"
+  - id: DOC-1485-21
+    type: devdoc
+    path: docs/synova/coordination/编码指令-UI重做-T5b-B2矮窗滚动-20261125.md
+    status: draft
+    owner: CTO
+    note: "#1481 T5b 任务卡，所属 B2（收尾）：minHeight=500 时左栏内容 503 > 面板 409.6、overflow:hidden 且不滚，本次分析入口被裁 17.2 DIP 且中心点命中状态栏。要求矮窗下左栏可滚动、入口完整可见且可点击、展开态零变化；只改 LeftPanel.tsx，若必须动 global.css 则停（CTO 裁定欠账，B2 已合时未含此条）。"
+  - id: DOC-1541-01
+    type: devdoc
+    path: docs/synova/coordination/编码指令-1541-首片UI-20261125.md
+    status: draft
+    owner: CTO
+    note: "#1541 首片 §7-G 桌面 UI 任务卡（主线 CTO 转入，本线统筹）：只消费 E1-E4 ＋ 既有 goals 列表端点，不改后端。CTO 已核：字段不缺（GoalExperience/GoalVerification/GoalReading 覆盖全部 UI 面）；渲染层对目标面零命中（ActiveView 无 goal）⇒ 属新建视图。含 §8-1 跨线契约冲突（导航冻结 vs 新入口，待裁定）、§8-2 时间源；§5.3 三联对账（页面==API==库）与 §5.4 六条失败面。"
+  - id: DOC-1336-01
+    type: decision
+    path: Synova-企业认知总图-点线面体-v1.0-2026-11-28.md
+    status: draft
+    owner: CTO
+    note: "#1336 配套认知总图：点线面体、参数贯穿、人机协同组织与岗位 Synova；正式裁定口径以产品宪章 v8.7 为准。"
+  - id: DOC-1336-02
+    type: governance
+    path: gate-exemptions/2026-11-28-charter-v87-docs.md
+    status: active
+    owner: CTO
+    note: "PR #1525 独立登记保护豁免：仅覆盖本PR的 DOCS-REGISTRY.yaml 同步与豁免文件自覆盖；复核指针为 #1525，授权任务为 #1336。"
+  - id: DOC-1336-03
+    type: governance
+    path: gate-exemptions/2026-11-28-charter-v86-docs.md
+    status: active
+    owner: CTO
+    note: "【补登 · 2026-11-25 by UI 线 CTO】main 上已存在但未登记（同批只登记了 v87，漏了 v86），导致 doc-registry-gate 在同步过 main 的工作树里恒红。属 #1336 配套件，归属数据线；此条仅为解开共享门禁的机械补登，不改变豁免语义。"
+  - id: DOC-1551
+    type: decision
+    path: gate-exemptions/2026-12-03-1551-proto-flow.md
+    status: active
+    owner: P4
+    note: "#1551 原型期最小工程流程与 DEV DOC v5：受保护路径豁免登记件（.dsh/skills/**、tests/control-tower/**、.gitea/protected-files.txt、豁免文件自覆盖）；本 PR 只改 AGENTS 主路径口径与模板/表单/预设，不改 pre-commit-check.sh、不改/删 check-merge-conditions.sh（按 CTO v1.1 定序裁定，Issue #1551 评论 15799）。"

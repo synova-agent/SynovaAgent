@@ -206,7 +206,7 @@ done
 if [ "$_existing_sources" -eq 0 ]; then
   echo -e "${RED}❌ bypass 账本不存在（全部来源均为空）—— 但本机有 ${PENDING_N} 条待记录提交${RESET}"
   echo "  已查来源: $(printf '%s ' $LEDGER_SOURCES)"
-  echo "  执行证据链缺失 — 请确认提交均经 plain git commit（旧 synova-commit 已退役）或一次性补记"
+  echo "  执行证据链缺失 — 请确认提交均为普通 git commit（旧 synova-commit 已随 #1490 退役）或一次性补记"
   exit 1
 fi
 
@@ -259,7 +259,7 @@ done
 if [[ -n "$MISSING" ]]; then
   echo -e "${RED}❌ bypass.log 缺以下提交记录（执行证据链断裂）:${RESET}"
   printf '%b' "$MISSING"
-  echo "  请确认提交经 plain git commit（旧 synova-commit 已退役）或一次性补记后再推送"
+  echo "  请确认提交为普通 git commit（旧 synova-commit 已随 #1490 退役）或一次性补记后再推送"
   exit 1
 fi
 
