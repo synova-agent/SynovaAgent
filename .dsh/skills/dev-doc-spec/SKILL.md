@@ -1,10 +1,10 @@
 ---
 name: dev-doc-spec
-description: 模块 DEV DOC 撰写 v4（2026-11-04）：零上下文可执行＋八节固定内容（模块锚/现状证据/目标行为/范围边界/关键契约/单任务/验收与反例/未决与变更）＋单任务卡交接。读者＝零上下文单任务 coding。触发：写模块 DEV DOC／单任务卡／编码指令。
+description: 模块 DEV DOC 撰写 v5（2026-12-03）：零上下文可执行＋八节固定内容（模块锚/现状证据/目标行为/范围边界/关键契约/单任务/验收与反例/未决与变更）＋单任务卡交接；v5 起任务卡只有三项必填（用户目标／允许范围／真实验收），其余为建议项不阻断开工。读者＝零上下文单任务 coding。触发：写模块 DEV DOC／单任务卡／编码指令。
 whenToUse: 写或改模块 DEV DOC、单任务卡、coding 编码指令时加载；新模块、跨模块契约、高风险变更前必读。
 ---
 
-# dev-doc-spec — 模块 DEV DOC 撰写（v4）
+# dev-doc-spec — 模块 DEV DOC 撰写（v5）
 
 > **唯一判据**：**一个零上下文 coding 小队，只凭 DEV DOC、任务卡和实际仓库，就能执行单任务并给出可复跑的验收证据。**
 > 「零上下文可执行」依靠关键信息完整，不依靠章节数量和格式复杂。
@@ -42,8 +42,10 @@ whenToUse: 写或改模块 DEV DOC、单任务卡、coding 编码指令时加载
 每个 coding session 只获得**一个**明确任务：目标；范围与不做；前置依赖；验收；失败和回退；需要退回 CTO 的停点。
 按用户可验证行为与依赖关系拆分，不为凑团队编制而拆任务；**垂直切片**——一条任务对应一条「真实入口 → 客户可见结果」的可验收路径，不按技术层／文件拆。
 任务卡字段＝`cto-handover` §7 的「CTO 给 coding」八字段。
-任务卡入口＝Gitea「Synova coding 任务卡」表单（`.gitea/ISSUE_TEMPLATE/synova-coding.yaml`，九项必填，含独立期望值来源与防假绿三问）或同字段的 `template/编码指令模板.md`；缺任一项 ⇒ `synova-coding` 开工硬停，coding 在 Issue 评论要求补卡，不写码。
-开工先跑 `python scripts/control-tower/claim_store.py --scaffold <issue>` 再动手；scaffold 已生成全量 writeset，纯文档任务只需补 done 的 verify 命令，不要求手写 writeset。
+任务卡入口＝Gitea「Synova coding 任务卡」表单（`.gitea/ISSUE_TEMPLATE/synova-coding.yaml`）或同字段的 `template/编码指令模板.md`（两处同源，形态＝DEV DOC v5）。
+**必填只有三项**：用户目标／允许范围／真实验收。其余（模块锚、现状证据 `path:line@sha`、独立期望值来源、防假绿三问、失败与回退、停点）是**建议项**：有则填、无则略，**不阻断开工**。
+**停点只有三种**：产品方向不明／核心行为不可验收／边界不清 —— 此时才在 Issue 评论提问并停下，不写码。
+claim scaffold 等工具仍可用（`python scripts/control-tower/claim_store.py --scaffold <issue>`），但**普通任务不再强制**；需要写集声明时才用。
 
 ## 7 · §7 验收与反例
 
@@ -75,3 +77,4 @@ whenToUse: 写或改模块 DEV DOC、单任务卡、coding 编码指令时加载
 - **v4（2026-11-04）按 CTO 方案 v1.0 §10.4 重写**：删除 9 问＋9 节、出生证、legacy brief 与治理回执的默认强制；保留零上下文、现状证据、最小改动、真实失败路径、边界、验收和停点。
 - **v4.1（2026-11-10，#1368）**：§6 补垂直切片口径；§7 补「用户可见行为回归」必填项；`template/编码指令模板.md` §五 同步补字段。
 - **v4.2（2026-11-22，#1450）**：§6 任务卡入口接 Gitea coding 表单（九项必填、缺项硬停）；§7 明确期望值来源独立于被测对象；`template/编码指令模板.md` 与硬停同源。
+- **v5（2026-12-03，#1551）**：任务卡收缩为**三项必填**（用户目标／允许范围／真实验收），其余转建议项不阻断；claim 退出普通任务主路径；停点收敛为「方向不明／不可验收／边界不清」；`template/编码指令模板.md` 改 DEV DOC v5 形态（元信息表＋七节＋使用规则）。

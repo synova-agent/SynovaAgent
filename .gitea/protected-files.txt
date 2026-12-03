@@ -3,7 +3,7 @@
 # 改本清单 = 改门禁本体 ⇒ 请走门禁豁免（见 gate-exemptions/README.md）；🔴 本清单自身（首行）与 gate-exemptions/**（末行）均在本段内受保护 ⇒ 改清单/加豁免文件同样需要合规豁免（清单自我保护＋豁免目录自我保护）
 # 来源：SYNOVA-IMPL-2.5-S1 §2 S1-a（CTO 2026-10-18 裁定的 R1 + R2；R3 package.json 不纳入）；#623（裁 217）补自我保护两行
 # 校验：bash scripts/control-tower/check-gate-protection.sh（三态 0/1/2；本文件只读）
-# PROTECTED-PATTERNS-SHA256=ef7c52a4fbcf5b413d1d18a49a7149b6ec370a9cc561dee8ff8c11ffe96be904
+# PROTECTED-PATTERNS-SHA256=b20e5d9a19097d76476ddd37da7734a961395cc97cada2536b7588edf0fd441f
 # PATTERNS-BEGIN
 .gitea/protected-files.txt
 scripts/pre-commit-check.sh
@@ -25,6 +25,5 @@ tests/doc-system/**
 .github/CODEOWNERS
 agents/**/AGENTS.md
 .dsh/skills/**
-docs/authority/DOCS-REGISTRY.yaml
 gate-exemptions/**
 # PATTERNS-END

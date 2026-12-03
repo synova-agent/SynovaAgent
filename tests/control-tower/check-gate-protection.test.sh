@@ -9,7 +9,7 @@ export LC_ALL=C.UTF-8 2>/dev/null || true
 #           ↔ tests/control-tower/<name>.test.sh）
 #
 # 覆盖矩阵（三路径 ＋ 反例 ＋ 陈旧 base/DS-6 ＋ 契约；#623 裁 217 同步）:
-#   正常 — 真清单默认模式（22 条）⇒ exit 0 ｜ 沙箱合规豁免 ⇒ exit 0（DS-3/DS-4）
+#   正常 — 真清单默认模式（条数以清单实测为准，#1551 起不再写死）⇒ exit 0 ｜ 沙箱合规豁免 ⇒ exit 0（DS-3/DS-4）
 #   降级 — 清单缺失 ⇒ exit 2 ｜ PATTERNS 段空 ⇒ exit 2 ｜ 坏 base ⇒ exit 2（DS-5）
 #   真红 — pin 漂移 ⇒ exit 1 ｜ 受保护变更无豁免 ⇒ exit 1 且点名（DS-2）｜
 #          清单自改（加 PATTERNS 行＋重算 pin）无豁免 ⇒ exit 1 且点名清单（DS-2b）｜
@@ -110,10 +110,11 @@ bash "$GATE" >"$TMPD/t1.out" 2>"$TMPD/t1.err"
 T1RC=$?
 T1CNT=$(grep -o 'PATTERNS [0-9][0-9]* 条' "$TMPD/t1.out" | grep -o '[0-9][0-9]*' | head -1)
 T1PIN=$(grep -o 'pin 一致（声明 [0-9a-f]*' "$TMPD/t1.out" | awk '{print $NF}' | head -1)
-if [ "$T1RC" -eq 0 ] && [ "${T1CNT:-0}" -eq 22 ]; then
-  ok "正常: 真清单默认模式 → exit ${T1RC}（条数=${T1CNT}, pin=${T1PIN}）"
+T1EXP=$(grep -cE '^[^[:space:]#]' "$MANIFEST" | tr -d '\n\r')
+if [ "$T1RC" -eq 0 ] && [ "${T1CNT:-0}" -eq "${T1EXP:-0}" ]; then
+  ok "正常: 真清单默认模式 → exit ${T1RC}（条数=${T1CNT}＝清单实测 ${T1EXP}, pin=${T1PIN}）"
 else
-  no "正常: 真清单默认模式应 exit 0 且条数=22，实际 exit ${T1RC}, 条数=${T1CNT:-?}"
+  no "正常: 真清单默认模式应 exit 0 且条数=${T1EXP:-?}（清单实测），实际 exit ${T1RC}, 条数=${T1CNT:-?}"
 fi
 
 # ── T2 降级: 清单缺失 ⇒ exit 2 ＋ degraded 行（DS-5）────────────────────────
@@ -167,7 +168,8 @@ fi
 SYNO_GATE_PROTECTED_LIST="$S1/.gitea/protected-files.txt" bash "$GATE" --root "$S1" >"$TMPD/t5.out" 2>"$TMPD/t5.err"
 T5RC=$?
 if [ "$T5RC" -eq 0 ]; then
-  ok "注入缝: SYNO_GATE_PROTECTED_LIST → exit ${T5RC}（清单=$(grep -c 'PATTERNS 22 条' "$TMPD/t5.out" | tr -d '\n\r') 匹配）"
+  T5EXP=$(grep -cE '^[^[:space:]#]' "$MANIFEST" | tr -d '\n\r')
+  ok "注入缝: SYNO_GATE_PROTECTED_LIST → exit ${T5RC}（清单=$(grep -c "PATTERNS ${T5EXP} 条" "$TMPD/t5.out" | tr -d '\n\r') 匹配，期望 ${T5EXP} 条＝清单实测）"
 else
   no "注入缝: SYNO_GATE_PROTECTED_LIST 应生效 exit 0，实际 exit ${T5RC}"
 fi

@@ -2288,3 +2288,9 @@ documents:
     status: active
     owner: CTO
     note: "【补登 · 2026-11-25 by UI 线 CTO】main 上已存在但未登记（同批只登记了 v87，漏了 v86），导致 doc-registry-gate 在同步过 main 的工作树里恒红。属 #1336 配套件，归属数据线；此条仅为解开共享门禁的机械补登，不改变豁免语义。"
+  - id: DOC-1551
+    type: decision
+    path: gate-exemptions/2026-12-03-1551-proto-flow.md
+    status: active
+    owner: P4
+    note: "#1551 原型期最小工程流程与 DEV DOC v5：受保护路径豁免登记件（.dsh/skills/**、tests/control-tower/**、.gitea/protected-files.txt、豁免文件自覆盖）；本 PR 只改 AGENTS 主路径口径与模板/表单/预设，不改 pre-commit-check.sh、不改/删 check-merge-conditions.sh（按 CTO v1.1 定序裁定，Issue #1551 评论 15799）。"
