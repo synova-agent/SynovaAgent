@@ -1,6 +1,6 @@
 # AGENTS.md — SynovaAgent
 
-> **V7.3 | 2026-11-04** | **门禁判据源 = 《门禁体系最终裁定与收缩施工方案 v1.0》（2026-11-03；本模块 Issue #1319）**；`docs/authority/GATE-STANDARD.md`（v3.1 / D763）**已停止作为施工目标**，仅作历史参考 —— 一切门禁判据与预算口径以该裁定为准，本件只放指针、不复制正文 ｜ 产品宪章 **v8.9**（`docs/synova/Synova产品宪章.md`）作为**愿景使命、企业认知与架构基准**（§0.4／§4.1；§4.3.2 阈值职责与来源分层）｜ 本地软提示 + CI 权威门禁 + 契约门禁 + 认领制 + 跨 session 隔离
+> **V7.4 | 2026-12-03** | **门禁判据源 = 《门禁体系最终裁定与收缩施工方案 v1.0》（2026-11-03；本模块 Issue #1319）**；`docs/authority/GATE-STANDARD.md`（v3.1 / D763）**已停止作为施工目标**，仅作历史参考 —— 一切门禁判据与预算口径以该裁定为准，本件只放指针、不复制正文 ｜ 产品宪章 **v8.9**（`docs/synova/Synova产品宪章.md`）作为**愿景使命、企业认知与架构基准**（§0.4／§4.1；§4.3.2 阈值职责与来源分层）｜ 本地软提示 + CI 权威门禁 + 契约门禁 + 原型期轻流程（#1551）
 > 🔴 **门禁可解析元信息**（**真值，勿手改**；改前跑 `bash scripts/doc-system/check-doc-truth.sh`）：
 > **控制塔 V5.2.7** ｜ **6位专家**（`expert/expert-registry.yaml`，enabled=6）｜ **pre-commit 组数＝指针**（真值 = `grep -cE '── 组 [0-9]+:' scripts/pre-commit-check.sh`；禁在本文件写死组数）｜ **桌面端**（品牌表层，切片 A/B/C 已闭环）
 > **流程约束 V4.5.1**
@@ -9,7 +9,7 @@
 > 🔴 **DSH 口径（2026-11-04，v8.4）**：DSH 是**当前确定采用的固定版本通用运行时依赖**（不是仅开发工具）；Synova 领域资产不绑定 DSH。具体版本/commit 由施工基线与部署包管理，**禁写入产品支持范围**。
 > **版本锚＝当前锁版实物**（以 `dsh --version`／实际源码核验为准，**禁写死旧路径／旧 SHA**）｜ **禁把 DSH 版本写进「产品支持范围」**（客户装的是 Synova）。
 > 🔴 **Win 侧读这两份镜像**（Mac 院方目录读不到）：宪章 `docs/synova/Synova产品宪章.md`（旧版仅作历史底稿）｜② 本体层执行规范 `docs/specs/ontology/本体层规范-v2.11.md`
-> **任务唯一编号 = Issue 号**（**D 号已退役**）｜ **本件 27,270 B**（**本批实测**；**硬上限 = 65,536 B**）
+> **任务唯一编号 = Issue 号**（**D 号已退役**）｜ **本件 27,696 B**（**本批实测**；**硬上限 = 65,536 B**）
 
 > 组织数字孪生诊断 + 持续增长导航系统。诊断是手段，目的是增长。
 > 核心问题：这家企业的增长卡在哪里？现在该做什么？
@@ -198,7 +198,7 @@
 - **0-3** 多机 PR：**main 唯一真相** ｜ 一人一事一分支 ｜ 禁直推 main ｜ 禁 force push ｜ 禁 `git stash`（D312 事故）
 - **0-4** **数据资产备份**——代码三地备份，**数据须同样有异地副本**（`data/synova.db` 每日 03:30 launchd 备份到 iCloud Drive；**禁 `cp` 数据库**，用 `sqlite3 .backup`+integrity_check；新机先验 `launchctl list | grep synova.backup`）
 - **0-5** **多 Agent 协作协议**——独立审计仅由创始人／CTO／任务明确要求触发，不是普通任务硬性前置；审计红线（违反等于事故）：**永不修改审计脚本**（`scripts/audit/**`）、**被审方不得编写审计标准**、**禁止自我审计**；**同一模块同一时间只允许一个角色认领**；任务路由见 `docs/synova/coordination/TASK-ROUTING.md`
-- **49** **决策必须沉淀**（非平凡变更的 commit 须引 `memory/notes/` 四态 Note）
+- **49** **决策必须沉淀**（**重要产品决策**在 Issue／`decisions/`／PR 正文留痕即可；**普通代码提交不再强制 `memory/notes/` 四态 Note** —— #1551）
 
 **接线**
 - **1** 垂直切片交付（**按用户可见行为拆**，不按技术层拆）
@@ -267,7 +267,7 @@
 
 ---
 
-## 9. 🔴 卡面格式（**legacy brief 规范，已退役；现行 = Gitea Issue ＋ `.claude/claims/<issue>.yaml`**）
+## 9. 🔴 卡面格式（**legacy brief 规范，已退役；现行 = Gitea Issue ＋ 一份可执行 DEV DOC**）
 
 ```
 ## Q0: 定位（项目拼图 + 文件审计）
@@ -279,7 +279,7 @@
 ## Done 标准（至少一条可验证）
 ```
 🔴 **Q2「不做什么」必须含文件路径**（**legacy 规范，已退役，不强制**；对应机检按裁定 v1.0 §3.3 转报告）。
-🔴 **前置规则（工具无关）**：task brief 存在且 **6 核心字段非空**，才允许写代码。
+🔴 **前置规则（工具无关）**：DEV DOC 说清 **用户目标／允许范围／真实验收** 三项即可开工；task brief 与 claim **不再作普通任务的前置**（`.claude/claims/` 仍可用于写集声明，属可选）。只有**产品方向不明／核心行为不可验收／边界不清**才停并要求补卡（#1551）。
 
 ---
 
@@ -313,10 +313,8 @@
 · **一条 PR 只做一件事** ｜ 交付类 PR 正文写 `Closes #N`
 · **SHA 取 `merge_commit`（不是 head）** ｜ **一切现状钉 SHA，禁钉分支名**
 · 🔴 **量真值用 `git show <ref>:` / `git ls-tree <ref>`，禁 `ls` / 工作树**
-· 🔴 **四条件自合**：CI 全绿 pending=0 ／ 零写集重叠 ／ 已过独立复核 ／ 串行（注：**"零写集重叠"是流程纪律，不作合并阻断**；写集声明类检查按裁定 v1.0 §3.3 只报告）
-   ⇒ **机器凭证（禁口述"我核过了"）**：`bash scripts/control-tower/check-merge-conditions.sh --pr <N>`
-     末行 `CAN-自合并` / `NO: <条件>`；三态 0/1/2（2＝检查自身失败 ≠ 通过）⇒ **末行贴 PR 正文**
-   ⇒ ② 写集重叠有**共享追加白名单**（两边都追加到同一登记表 ⇒ 不算重叠）；判据由该脚本 ② 给
+· 🔴 **合并判据（#1551 收缩）**：`core-gates / core (pull_request_target)` **绿且 pending=0** ＋ CTO 看**实际 diff 与行为证据**。日常**不再要求**四条件机器凭证（零写集重叠／独立复核／串行改由真实冲突与人工判断处理）；写集声明类检查只报告。
+  ⇒ `bash scripts/control-tower/check-merge-conditions.sh --pr <N>` 转 **manual / report-only**：**仅显式需要时手动跑，不作合并门**，不进 PR 正文门槛。因 `scripts/control-tower/probe-line-signals.ts` 仍在调用它 ⇒ **文件保留、不删除**（#1551 §3.5；命令示例：`grep -n "check-merge-conditions" scripts/control-tower/probe-line-signals.ts`）。
 · 🔴 **回执三信号**（判据通过率／例外清单／在飞数）—— **机器算，不靠人记**：
      `npx tsx scripts/control-tower/probe-line-signals.ts --line <线|--all>`（末行 LINE-SIGNALS；无 tsx 用 `node --experimental-strip-types`）
 ```
@@ -331,7 +329,7 @@ npm run test             # 全量测试 (vitest run)
 npm run lint             # tsc --noEmit
 npm run check:iron-laws  # 铁律门禁
 npm run check:architecture # 架构边界
-bash scripts/pre-commit-check.sh   # pre-commit 全组门禁（组数见脚本横幅；本地）
+bash scripts/pre-commit-check.sh   # pre-commit 默认快跑集（本地软提示；全量加 --full）
 ```
 
 ---
