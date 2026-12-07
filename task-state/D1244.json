@@ -1,0 +1,30 @@
+{
+  "task_id": "D1244",
+  "title": "退役插件清理 — 删除 SynovaAgent tracked dashboards 插件（撤下来的插件，非 Synova 产品代码）",
+  "status": "in_progress",
+  "risk": "medium",
+  "domain": "dsh",
+  "owner": "external-coding-session",
+  "executor": "external SynovaAgent coding session",
+  "milestone": "M0 治理",
+  "depends_on": [],
+  "write_set": [
+    "dsh/plugins/synova-dashboards/README.md",
+    "dsh/plugins/synova-dashboards/cordis.patch.yml",
+    "dsh/plugins/synova-dashboards/lib/client.js",
+    "dsh/plugins/synova-dashboards/lib/collect.js",
+    "dsh/plugins/synova-dashboards/lib/index.js",
+    "dsh/plugins/synova-dashboards/lib/ledger.js",
+    "dsh/plugins/synova-dashboards/package.json",
+    "dsh/plugins/synova-dashboards/scripts/install-dashboards.sh",
+    "dsh/plugins/synova-dashboards/scripts/restart-dsh-web.sh",
+    "dsh/plugins/synova-dashboards/test/client-panel.test.js",
+    "dsh/plugins/synova-dashboards/test/host-route.test.js",
+    "dsh/plugins/synova-dashboards/test/ledger.test.js"
+  ],
+  "papers": [],
+  "updated_at": "2026-12-07",
+  "updated_by": "external-coding-session",
+  "note": "执行基线 = gitea/main tip 427a04bf4（fetch 后）；删除 dsh/plugins/synova-dashboards 12 tracked 文件。声明件自身（task-state/D1244.json 与 .claude/task-briefs/2026-12-07-D1244-retired-plugins.md）位于 GOV_PREFIX_RE 豁免前缀（task-state/、.claude/task-briefs/），不计入 MAX_FILES=12 预算。D# 取值依据：卡授权『创建声明件』，D1244 经 alloc-task-id.sh --check-id 验证空闲（allocator 新号入口已按创始人裁定退役，--check-id 只读校验保留）。不清理 Synova 产品代码、不改 stale 引用、不碰 ~/.dsh 与 CompanyOS；ignored 本地目录删除走 worktree 外备份，不进本 PR。",
+  "k3_required": []
+}
