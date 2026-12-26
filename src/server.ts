@@ -8,7 +8,6 @@
 import express, { Router, type Request } from 'express';
 import { wrapStandardKeyGuard } from './adapters/standard-key-guard';   // #1403：注入前包一次
 import * as path from 'path';
-import cors from 'cors';
 import type { Server } from 'http';
 import { MemoryMonitor } from './services/memory-monitor';
 import { logger } from '@synova/logger';
@@ -23,6 +22,7 @@ import authRoutes from './routes/auth';
 import { buildInheritedContext, detectConflicts } from './agent/workspace-service';
 // Code Review A1+A3: 凭证加密 + L5 事件总线初始化
 import { CredentialVault } from './security/credential-vault';
+import { createCorsPolicyMiddleware, isLoopbackBindHost, parseAllowedCorsOrigins, resolveBindHost } from './security/network-exposure'; // SF-03 (#599): 精确 CORS allowlist + 默认 loopback 监听
 // D603 跨层修复（簇5）: OntologyEventBus 初始化已集中 Bootstrap Phase 1c（deploy/bootstrap.ts:759-760
 // 动态装配）；server.ts 的静态 import 为死引用，直接移除（铁律 39: L1 不直触 l5/）。
 import homeRoutes from './routes/home';
@@ -190,6 +190,9 @@ export function wireLoopExecution(): LoopWiringResult {
 }
 
 export async function createServer(): Promise<Server> {
+  // SF-03 (#599): 默认只监听 loopback；SYNOVA_HOST 是唯一显式 override（非法值启动即抛）
+  const bindHost = resolveBindHost();
+
   // ═══ D83: Bootstrap 启动序列 — 6 Phase 统一初始化 ═══
   // 替代原有的 ~300 行内联初始化代码
   const boot = new Bootstrap();
@@ -218,6 +221,12 @@ export async function createServer(): Promise<Server> {
   // ═══ 从 Bootstrap 获取已初始化服务 ═══
   const services = result.services;
   const config = services.config;
+  if (!isLoopbackBindHost(bindHost)) {
+    logger.warn(
+      { host: bindHost, code: 'SYNOVA_HOST_NON_LOOPBACK' },
+      'SYNOVA_HOST 显式绑定非 loopback 接口 — 仅限受控测试/容器（docker-compose 只发布 host 127.0.0.1）',
+    );
+  }
   const db = services.db;
   const eventBus = services.eventBus;
   const hookRunner = services.hookRunner;
@@ -376,6 +385,16 @@ export async function createServer(): Promise<Server> {
 
   const app = express();
 
+  // SF-03 (#599): 精确 CORS allowlist 必须在所有业务路由之前（含 /app 静态与 /login redirect）。
+  // 未列 Origin（含 `null`）在这里 403 CORS_ORIGIN_NOT_ALLOWED，后续 handler 不执行；
+  // 无 Origin 的请求（CLI / 同进程 fetch / 健康探针）照旧。不使用 wildcard cors()。
+  // 既有测试用 PORT=0 由 OS 随机分配端口 ⇒ 无固定端口可派生默认 origin，保持空 allowlist
+  // （fail-closed：任何带 Origin 的请求 403，无 Origin 不受影响）。
+  const allowedCorsOrigins = config.port === 0
+    ? []
+    : parseAllowedCorsOrigins({ port: config.port, env: process.env });
+  app.use(createCorsPolicyMiddleware({ allowedOrigins: allowedCorsOrigins }));
+
   // ═══ P0 Phase Gate Check — 诊断质量门禁 ═══
   const phaseGateTracking = { evidenceCount: 0, expertResults: [] as Array<{ expertType: string; confidence: number; hypothesis: string; degraded?: boolean }> };
   app.locals.phaseGateTracking = phaseGateTracking;
@@ -472,7 +491,6 @@ export async function createServer(): Promise<Server> {
   app.get('/', (_req, res) => res.redirect('/app/index.html'));
   app.get('/login', (_req, res) => res.redirect('/app/login.html'));
 
-  app.use(cors());
   app.use(express.json({ limit: '10mb' }));
   // #596: 仅 JSON 语法错误 → 400 {ok:false,code:'INVALID_JSON',error:string}（其它 err 交回既有错误路径）
   app.use(managerAcceptanceJsonSyntaxErrorHandler);
@@ -664,8 +682,9 @@ export async function createServer(): Promise<Server> {
       logger.warn({ err }, "graphStore 注入失败 — overflow 路由降级");
     }
 
-    const server = app.listen(config.port, () => {
-      logger.info({ port: config.port }, `Synova-Agent → http://localhost:${config.port}`);
+    const server = app.listen(config.port, bindHost, () => {
+      const urlHost = bindHost.includes(':') ? `[${bindHost}]` : bindHost;
+      logger.info({ port: config.port, host: bindHost }, `Synova-Agent → http://${urlHost}:${config.port}`);
 
       // P0-5.3: 优雅关闭时加密数据库
       const encryptionConfig = {

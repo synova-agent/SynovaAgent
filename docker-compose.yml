@@ -17,13 +17,16 @@ services:
     container_name: synova-agent
     restart: unless-stopped
     ports:
-      - "3000:3000"
+      # SF-03 (#599): host-local only — 只发布到宿主机 loopback，不是 0.0.0.0
+      - "127.0.0.1:3000:3000"
     volumes:
       - synova-data:/app/data
       - ./.env:/app/.env:ro
     environment:
       - NODE_ENV=production
       - PORT=3000
+      # SF-03 (#599): 容器内需绑定 0.0.0.0 才能让 Docker 转发进来；host 端口已限 127.0.0.1
+      - SYNOVA_HOST=0.0.0.0
       - DEV_MODE=false
       - LLM_API_KEY=${LLM_API_KEY:-}
       - LLM_BASE_URL=${LLM_BASE_URL:-https://api.deepseek.com/v1}
