@@ -29,6 +29,8 @@ import homeRoutes from './routes/home';
 import chatRoutes from './routes/chat';
 import workspaceRoutes from './routes/workspace';
 import workspaceDataRoutes from './routes/workspace-data'; // D74 — 工作台数据 API
+import { createManagerAcceptanceRouter, managerAcceptanceJsonSyntaxErrorHandler } from './routes/manager-acceptance'; // #596 — 经理接受三路由
+import { systemClock } from './services/clock'; // #596 — 注入钟（不新增系统时钟直取）
 import workspacesApiRoutes from './routes/workspaces-api';
 import gaDiagnosisRoutes from './routes/ga-diagnosis';
 import knowledgeAskRoutes from './routes/knowledge-ask';
@@ -472,6 +474,8 @@ export async function createServer(): Promise<Server> {
 
   app.use(cors());
   app.use(express.json({ limit: '10mb' }));
+  // #596: 仅 JSON 语法错误 → 400 {ok:false,code:'INVALID_JSON',error:string}（其它 err 交回既有错误路径）
+  app.use(managerAcceptanceJsonSyntaxErrorHandler);
 
   // P1-1.3: 输入脱敏检查
   const { sanitizeCheckMiddleware } = await import('./middleware/sanitize-check');
@@ -527,6 +531,8 @@ export async function createServer(): Promise<Server> {
   app.use(chatRoutes);
   app.use(workspaceRoutes);
   app.use(workspaceDataRoutes); // D74 — 工作台数据 API
+  // #596: 在 jwtAuth → rateLimit → rbac 之后挂 ManagerAcceptance 三路由（授权真源 = UserStore）
+  app.use(createManagerAcceptanceRouter({ db, graphStore, now: () => systemClock.now() }));
   app.use(workspacesApiRoutes);
   app.use(gaDiagnosisRoutes);
   app.use(knowledgeAskRoutes);

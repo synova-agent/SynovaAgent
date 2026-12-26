@@ -59,6 +59,8 @@ export interface ExperienceGoal {
   deadline: string;
   createdAt: string;
   metrics: GoalExperienceMetric[];
+  /** Synova 权威 goalContentVersion V1（`gcv_…`，见 services/manager-acceptance）。 */
+  goalContentVersion: string;
 }
 
 export interface GoalReading {

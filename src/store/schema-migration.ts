@@ -16,13 +16,14 @@ import { graphTriplesRebuildMigration } from './migrations/004-graph-triples-reb
 import { enterpriseScanMigration } from './migrations/006-enterprise-scan';
 import { metricObservationsMigration } from './migrations/007-metric-observations';
 import { thresholdValuesMigration } from './migrations/008-threshold-values';
+import { managerAcceptanceMigration } from './migrations/009-manager-acceptance';
 
 const log = createLogger('store/schema-migration');
 
 // ═══ 常量 ═══
 
 /** 当前 schema 版本。每次新增迁移文件时递增。 */
-export const SCHEMA_VERSION = 8;
+export const SCHEMA_VERSION = 9;
 
 // ═══ Migration 定义 ═══
 
@@ -52,6 +53,8 @@ const migrations: Migration[] = [
   // #1431（阶段 2 · T1）: 指标观测严格表 metric_observations（四键 + period，旧表零改动）
   metricObservationsMigration,
   thresholdValuesMigration,
+  // #596: ManagerAcceptance 独立对象存储（仅新表/索引/immutability trigger，不改既有表）
+  managerAcceptanceMigration,
 ];
 
 // ═══ 版本门禁类型（#964 Q-8，裁 395） ═══
