@@ -203,8 +203,8 @@ describe('metric_readings 表结构（#1053 / 2-1a · V1）', () => {
     }
   });
 
-  it('SCHEMA_VERSION 已含 002（含 #1530 threshold-values 后 = 8）', () => {
-    expect(SCHEMA_VERSION).toBe(8);
+  it('SCHEMA_VERSION 已含 002（含 #596 manager-acceptance 后 = 9）', () => {
+    expect(SCHEMA_VERSION).toBe(9);
   });
 
   it('证据输出：schema SQL 原文（等价 .schema metric_readings）', () => {

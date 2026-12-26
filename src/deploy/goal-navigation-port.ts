@@ -36,6 +36,10 @@ import {
   listOutcomeVerifications,
   recordOutcomeVerification,
 } from '../sentinel/outcome-verification';
+import {
+  goalContentVersionOf,
+  isGoalContentVersion,
+} from '../services/manager-acceptance/goal-content-version';
 
 const log = createLogger('deploy/goal-navigation-port');
 const GRAPH = 'growth';
@@ -126,6 +130,10 @@ function readGoal(
     return fail('GOAL_SHAPE_INVALID', '目标读模型必填字段缺失', 500);
   }
   if (props.orgId !== orgId) return fail('GOAL_NOT_FOUND', 'goal not found', 404);
+  const goalContentVersion = goalContentVersionOf(props);
+  if (!isGoalContentVersion(goalContentVersion)) {
+    return fail('GOAL_SHAPE_INVALID', '目标内容版本非法', 500);
+  }
   return {
     ok: true,
     data: {
@@ -145,6 +153,7 @@ function readGoal(
         targetValue: typeof metric.targetValue === 'number' ? metric.targetValue : 0,
         computeContractId: typeof metric.computeContractId === 'string' ? metric.computeContractId : null,
       })),
+      goalContentVersion,
     },
   };
 }
