@@ -5,7 +5,8 @@
  * 零外部依赖。v2 可换 jsonwebtoken 库支持 RS256/OIDC。
  *
  * 设计原则:
- * - JWT_SECRET 缺失时降级到 devMode（不自爆），但 log.warn 警告
+ * - JWT_SECRET 缺失时默认 fail-closed（401）；只有显式 `DEV_MODE=true` 且
+ *   `SYNOVA_ALLOW_DEV_ADMIN=true` 的本机开发 opt-in 才保留旧 dev-admin 放行（SF-04）
  * - 撤销 token 通过 in-memory Set 追踪（v2 迁移到 SQLite 持久化）
  * - whitelist 路径跳过认证（本文件 isWhitelisted() 是唯一白名单源——server.ts 无第二份，
  *   D595 修正此注释：原文"同 server.ts 白名单"已过期失真）
@@ -74,18 +75,28 @@ export interface AuthRequestContext {
 // ════════════════════════════════════════════════════════════════
 
 /**
+ * SF-04：本地开发 dev-admin 的显式 opt-in 判定 —— 唯一 gate（各调用点共用）。
+ *
+ * 必须**同时**满足 `DEV_MODE === 'true'` 与 `SYNOVA_ALLOW_DEV_ADMIN === 'true'`
+ * （严格字符串；缺省 / `'1'` / `'false'` 等其它值都视为未开启）。
+ * 仅用于本机开发；生产不得设置。
+ */
+export function isDevAdminOptIn(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.DEV_MODE === 'true' && env.SYNOVA_ALLOW_DEV_ADMIN === 'true';
+}
+
+/**
  * 获取 JWT 签名密钥。
- * JWT_SECRET 缺失时返回 null——此时中间件降级到 devMode。
- * 生产环境必须设置 JWT_SECRET。
+ * JWT_SECRET 缺失时返回 null；无 secret 的本地开发 dev-admin 例外只在
+ * `isDevAdminOptIn()` 成立时保留。生产环境必须设置 JWT_SECRET。
  */
 function getSecret(): string | null {
   const secret = process.env.JWT_SECRET;
   if (secret && secret.length >= 16) return secret;
-  // 允许 devMode 无 JWT_SECRET（自动降级）
-  if (process.env.DEV_MODE === 'true') return null;
-  // 非 devMode 且无 JWT_SECRET → 仍然降级但严重警告
+  // 显式本地开发 opt-in：允许没有 JWT_SECRET 的旧 dev-admin 路径
+  if (isDevAdminOptIn()) return null;
   if (!secret) {
-    log.error('JWT_SECRET not set! Authentication will be disabled. Set JWT_SECRET for production.');
+    log.error('JWT_SECRET not set! Authentication will fail closed. Set JWT_SECRET for production.');
     return null;
   }
   if (secret.length < 16) {
@@ -638,7 +649,7 @@ type CrossOrgDecision =
  *             安全判据的不可用态必须比可用态更严，否则"配置缺失"就成了越权通道）。
  *
  * 为何两条姿态路径共用（K12-09 卡面 §②「姿态漏洞」）:
- *   `DEV_MODE=true` 且无 `JWT_SECRET` 时中间件自动授予 admin。若隔离判定只挂在认证路径，
+ *   `DEV_MODE=true` + `SYNOVA_ALLOW_DEV_ADMIN=true` 且无 `JWT_SECRET` 时中间件授予 admin。若隔离判定只挂在认证路径，
  *   **开发姿态下那道墙就会消失**。本函数由两侧**共用** ⇒ 「DevMode 只提升**单租户内**权限、
  *   不跨租户」是**结构事实**，不是两处分别约定的行为。
  *
@@ -745,7 +756,8 @@ export async function jwtAuthMiddleware(req: Request, res: Response, next: NextF
       //   ③ 其余（非 DevMode 且无有效凭据）⇒ 无身份可建立
       // 判定在**有身份时**一律执行；无身份**且**请求声明了目标组织 ⇒ 收窄为拒绝
       // （fail-closed：显式声明却无法验证 ⇒ 拒绝，绝不放行）。
-      const whitelistDevMode = !process.env.JWT_SECRET && process.env.DEV_MODE === 'true';
+      // SF-04：无 JWT_SECRET 时的 DevMode 身份与认证分支共用同一 opt-in gate
+      const whitelistDevMode = !process.env.JWT_SECRET && isDevAdminOptIn();
       const whitelistIdentity = whitelistResult.payload?.orgId
         ?? (whitelistDevMode ? (process.env.SYNOVA_ORG_ID || 'default') : null);
       const whitelistDecision = evaluateCrossOrgAccess(req.headers, whitelistIdentity);
@@ -770,9 +782,10 @@ export async function jwtAuthMiddleware(req: Request, res: Response, next: NextF
       return next();
     }
 
-    // DevMode 无 JWT_SECRET：自动 admin
+    // SF-04：无 JWT_SECRET 的本地开发 dev-admin 例外，必须显式
+    // DEV_MODE=true 且 SYNOVA_ALLOW_DEV_ADMIN=true；仅设 DEV_MODE 不再自动 admin。
     const secret = process.env.JWT_SECRET;
-    if (!secret && process.env.DEV_MODE === 'true') {
+    if (!secret && isDevAdminOptIn()) {
       // D479: 实例 org 唯一权威是 SYNOVA_ORG_ID（与 config.ts orgId 同源），'default' 仅作 env 缺失兜底
       const devModeOrgId = process.env.SYNOVA_ORG_ID || 'default';
       // K12-09 (#192) V3: DevMode **只提升单租户内权限，不跨租户** —— 隔离判定与认证路径
@@ -785,7 +798,7 @@ export async function jwtAuthMiddleware(req: Request, res: Response, next: NextF
       }
       log.warn(
         { code: 'AUTH_DEV_MODE_GRANT', reason: 'jwt_secret_not_configured' },
-        '安全判据: 开发姿态放行（DEV_MODE=true 且无 JWT_SECRET）——非生产路径；生产须 DEV_MODE=false 并配置 JWT_SECRET',
+        '安全判据: 本地开发 opt-in 放行（DEV_MODE=true 且 SYNOVA_ALLOW_DEV_ADMIN=true 且无 JWT_SECRET）—— 非生产路径；生产须 DEV_MODE=false 并配置 JWT_SECRET',
       );
       (req as Request & { auth?: JwtPayload }).auth = {
         sub: 'dev-admin',

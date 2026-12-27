@@ -57,6 +57,7 @@ export default defineConfig({
     },
     env: {
       DEV_MODE: 'true',
+      SYNOVA_ALLOW_DEV_ADMIN: 'true',
       PORT: '3099',
       SYNOVA_DB_PATH: ':memory:',
       SYNOVA_SKIP_MCP: '1',
