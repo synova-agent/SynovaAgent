@@ -134,7 +134,8 @@ GET/HEAD 请求（含 `POST /api/sentinel/run/:id`、`POST /api/sentinel/tickets
 `Authorization: Bearer <JWT>`（无/无效 Bearer → 401）。
 `/api/ontology/ingest` 已移出白名单（任何 method 都须认证）。其它白名单读路径不变；
 合法 JWT 的跨 org 拒绝仍为 403。该门只修 **authentication**，**未做角色/部门授权
-（SF-07 仍 OPEN）**，SF-01/06/07/08 仍 OPEN、SF-09 PARTIAL。详见
+（SF-07 仍 OPEN）**，SF-01 的 pre-auth loopback gate 见下（其余面未完成）、
+SF-06/07/08 仍 OPEN、SF-09 PARTIAL。详见
 [`docs/sf02-whitelist-write-auth.md`](docs/sf02-whitelist-write-auth.md)。
 ⚠️ 本地 MCP stdio 的 `ingest_document` HTTP 桥目前不带 Authorization ⇒ 生产姿态
 （`DEV_MODE=false`）会得到 401；属后续工单（本票不改白名单、不绕过）。
@@ -148,7 +149,7 @@ GET/HEAD 请求（含 `POST /api/sentinel/run/:id`、`POST /api/sentinel/tickets
 与 `http://localhost:<port>`，`SYNOVA_CORS_ORIGINS` 可追加），未列 Origin（含 `null`）在
 业务路由前 403 `CORS_ORIGIN_NOT_ALLOWED`；不再有 wildcard `cors()`。Docker 只把 3000 发布
 到 host `127.0.0.1`（容器内 `SYNOVA_HOST=0.0.0.0`）。这是 SF-03 一项门禁，**不等于生产/
-公网安全**；其它 SF-01–08 仍 OPEN。详见 [`docs/sf03-cors-listen-1a.md`](docs/sf03-cors-listen-1a.md)。
+公网安全**；其它 SF-01–08 仍 OPEN（SF-01 见下）。详见 [`docs/sf03-cors-listen-1a.md`](docs/sf03-cors-listen-1a.md)。
 
 **SF-04 本地开发管理员（显式 opt-in）**：`DEV_MODE=true` 单独**不再**自动授予 admin。
 无凭据自动 admin 只在 `DEV_MODE=true` **且** `SYNOVA_ALLOW_DEV_ADMIN=true` **且** 未设
@@ -166,6 +167,15 @@ GET/HEAD 请求（含 `POST /api/sentinel/run/:id`、`POST /api/sentinel/tickets
 只有显式 `DEV_MODE=true` 且未设 env 时才使用本地开发常量（仅本地开发）。`docker-compose.yml`
 把 `CREDENTIAL_MASTER_KEY` / `ENGINE_TOKENS` 改为必填，不再提供默认口令。这是 SF-05 一项门禁，
 **不等于生产/公网安全**；其它 SF 门仍 OPEN。详见 [`docs/sf05-master-key-hardening.md`](docs/sf05-master-key-hardening.md)。
+
+**SF-01 认证前 LLM 配置入口（loopback-only gate）**：`GET/POST /api/llm/config` 与
+`POST /api/llm/test` 仍先于 JWT 挂载以保留 D575 首启，但只允许 `req.socket.remoteAddress`
+为 loopback、`Host` 为本机回环（`127.*`、`localhost`、`[::1]`）且**无**
+`x-forwarded-for` / `forwarded` / `x-real-ip` 等转发头的请求到达；其余在
+`llmConfigRoutes` 前 403 `LLM_CONFIG_LOOPBACK_ONLY`，不触达 handler/上游。不改 JWT
+顺序、不改 LLM handler。**这只关 pre-auth 入口；`baseUrl` SSRF 白名单仍 OPEN**，
+SF-06/07/08 OPEN、SF-09 PARTIAL。详见
+[`docs/sf01-llm-config-loopback.md`](docs/sf01-llm-config-loopback.md)。
 
 ## MCP 接入（D595，stdio 本机信任声明）
 
