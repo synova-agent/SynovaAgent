@@ -5,8 +5,8 @@
  * 绕过 @synova 包依赖问题。运行: npm run mvp
  */
 import express from 'express';
-import cors from 'cors';
 import { createLogger } from '@synova/logger';
+import { createCorsPolicyMiddleware, isLoopbackBindHost, parseAllowedCorsOrigins, resolveBindHost } from './security/network-exposure'; // SF-03 (#599): 与 server.ts 共用同一策略
 
 const log = createLogger('mvp-server');
 
@@ -295,7 +295,13 @@ ${s.findings.map((f:any) => `
 
 async function main() {
   const app = express();
-  app.use(cors());
+
+  // SF-03 (#599): 与 src/server.ts 共用同一策略 —— 精确 CORS allowlist，默认只监听 loopback。
+  // 无 Origin 的请求照旧；未列 Origin（含 `null`）在任何业务 handler 之前 403 CORS_ORIGIN_NOT_ALLOWED。
+  const bindHost = resolveBindHost();
+  const port = parseInt(process.env.PORT || '3000', 10);
+  const allowedCorsOrigins = parseAllowedCorsOrigins({ port, env: process.env });
+  app.use(createCorsPolicyMiddleware({ allowedOrigins: allowedCorsOrigins }));
   app.use(express.json({ limit: '10mb' }));
 
   app.get('/api/health', (_req, res) => {
@@ -305,12 +311,21 @@ async function main() {
   const routes = await createMvpRoutes();
   app.use(routes);
 
-  const port = parseInt(process.env.PORT || '3000', 10);
-  app.listen(port, () => {
-    log.info({ port }, `MVP 服务器已启动`);
-    log.info(`POST http://localhost:${port}/api/diagnosis/upload`);
-    log.info(`GET  http://localhost:${port}/api/diagnosis/report/:jobId`);
+  app.listen(port, bindHost, () => {
+    const urlHost = bindHost.includes(':') ? `[${bindHost}]` : bindHost;
+    if (!isLoopbackBindHost(bindHost)) {
+      log.warn(
+        { host: bindHost, code: 'SYNOVA_HOST_NON_LOOPBACK' },
+        'SYNOVA_HOST 显式绑定非 loopback 接口 — 仅限受控测试/容器（docker-compose 只发布 host 127.0.0.1）',
+      );
+    }
+    log.info({ port, host: bindHost }, `MVP 服务器已启动`);
+    log.info(`POST http://${urlHost}:${port}/api/diagnosis/upload`);
+    log.info(`GET  http://${urlHost}:${port}/api/diagnosis/report/:jobId`);
   });
 }
 
-main();
+main().catch((err: unknown) => {
+  log.error({ err }, 'MVP 服务器启动失败（SF-03 网络暴露配置校验 fail-closed）');
+  process.exit(1);
+});

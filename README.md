@@ -84,6 +84,8 @@ $env:LLM_API_KEY="sk-your-key"; $env:LLM_BASE_URL="https://api.moonshot.cn/v1"; 
 | `SYNOVA_DB_PATH` | 数据库路径 | `./data/synova.db` |
 | `LOG_LEVEL` | 日志级别 | `info` |
 | `DEV_MODE` | 开发模式（跳过 LLM Key 校验） | `false` |
+| `SYNOVA_HOST` | HTTP 监听地址（SF-03）；默认仅本机 loopback，显式 override（如 `0.0.0.0`，仅容器内需要）由 operator 自担暴露风险；非法 host 启动失败 | `127.0.0.1` |
+| `SYNOVA_CORS_ORIGINS` | 追加的精确 CORS Origin（SF-03）；逗号分隔如 `https://app.example.com`。默认仅本机同端口 `http://127.0.0.1:<port>` / `http://localhost:<port>`；`*`/`null`/通配/带路径/凭据等非法项启动失败 | 空（仅默认） |
 
 ## 接口
 
@@ -118,6 +120,13 @@ GET  /api/sessions                   → 会话列表
 其余全部端点仍走 JWT 认证（DEV_MODE=false + 无 Authorization → 401）。
 **多用户 / 公网部署前必须按施工图 §5.5 重构为会话级鉴权**（能力广告诚实化：
 当前版本不承诺多租户隔离，勿暴露到公网）。
+
+**SF-03 网络暴露（最小面）**：HTTP 默认只监听 `127.0.0.1`（`SYNOVA_HOST` 显式覆盖，非法值
+启动失败）；CORS 只回显 allowlist 中的精确 Origin（默认本机同端口 `http://127.0.0.1:<port>`
+与 `http://localhost:<port>`，`SYNOVA_CORS_ORIGINS` 可追加），未列 Origin（含 `null`）在
+业务路由前 403 `CORS_ORIGIN_NOT_ALLOWED`；不再有 wildcard `cors()`。Docker 只把 3000 发布
+到 host `127.0.0.1`（容器内 `SYNOVA_HOST=0.0.0.0`）。这是 SF-03 一项门禁，**不等于生产/
+公网安全**；其它 SF-01–08 仍 OPEN。详见 [`docs/sf03-cors-listen-1a.md`](docs/sf03-cors-listen-1a.md)。
 
 ## MCP 接入（D595，stdio 本机信任声明）
 
