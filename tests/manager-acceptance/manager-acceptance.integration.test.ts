@@ -431,7 +431,7 @@ describe('E8/A8 — Goal / GoalDecision / GoalExperience 不变', () => {
 
     const experienceAfter = await experience();
     expect(Object.keys(experienceAfter).sort()).toEqual([
-      'decisions', 'evidence', 'goal', 'missingLinks', 'notes', 'recall', 'verifications',
+      'acceptanceContext', 'decisions', 'evidence', 'goal', 'missingLinks', 'notes', 'recall', 'verifications',
     ]);
     expect('acceptances' in experienceAfter).toBe(false);
     expect('acceptances' in (experienceAfter.goal as Record<string, unknown>)).toBe(false);

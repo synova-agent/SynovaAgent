@@ -753,7 +753,12 @@ router.get('/api/workspace/goals/:goalId/experience', async (req: Request, res: 
   const port = requireNavigationPort(res);
   if (!port) return;
   try {
-    const result = await port.readExperience({ orgId: auth.orgId, goalId: String(req.params.goalId) });
+    // #610：viewer 只来自验签身份（extractRbacContext → req.auth.sub），不读 body/query/header。
+    const result = await port.readExperience({
+      orgId: auth.orgId,
+      goalId: String(req.params.goalId),
+      viewerUserId: auth.rbac.userId,
+    });
     if (!result.ok) {
       sendNavigationFailure(res, result);
       return;

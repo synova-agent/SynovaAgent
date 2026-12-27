@@ -3,6 +3,7 @@ import type Database from 'better-sqlite3';
 import { createLogger } from '@synova/logger';
 import type {
   ExperienceGoal,
+  GoalAcceptanceContext,
   GoalDecisionInput,
   GoalDecisionRecord,
   GoalDecisionView,
@@ -112,11 +113,47 @@ function isExperienceGoalShape(props: Record<string, unknown>): props is Experie
     && Array.isArray(props.metrics);
 }
 
+/**
+ * #610：从 GOAL props 解析负责人接受只读上下文。
+ *
+ * - `responsibleUserId`: string trim 非空 → trim 值；缺失/空 → null
+ * - `responsibleAssignmentVersion`: 合法非负整数 → 该值；否则 null
+ * - `viewerIsResponsible`: 仅当验签 viewerUserId 与负责人相等且负责人版本合法时 true；其余 false。
+ *   不得用 role / department / displayName / assignedTo 兜底。
+ */
+function acceptanceContextOf(
+  props: Record<string, unknown>,
+  viewerUserId: string | undefined,
+): GoalAcceptanceContext {
+  const rawResponsibleUserId = props.responsibleUserId;
+  const responsibleUserId = typeof rawResponsibleUserId === 'string' && rawResponsibleUserId.trim().length > 0
+    ? rawResponsibleUserId.trim()
+    : null;
+  const rawResponsibleVersion = props.responsibleAssignmentVersion;
+  const responsibleAssignmentVersion = typeof rawResponsibleVersion === 'number'
+    && Number.isInteger(rawResponsibleVersion)
+    && rawResponsibleVersion >= 0
+    ? rawResponsibleVersion
+    : null;
+  const viewerIsResponsible = responsibleUserId !== null
+    && responsibleAssignmentVersion !== null
+    && typeof viewerUserId === 'string'
+    && viewerUserId.length > 0
+    && viewerUserId === responsibleUserId;
+  return { responsibleUserId, responsibleAssignmentVersion, viewerIsResponsible };
+}
+
+interface ExperienceGoalRead {
+  goal: ExperienceGoal;
+  acceptanceContext: GoalAcceptanceContext;
+}
+
 function readGoal(
   store: GoalNavigationStore | undefined,
   orgId: string,
   goalId: string,
-): GoalNavResult<ExperienceGoal> {
+  viewerUserId?: string,
+): GoalNavResult<ExperienceGoalRead> {
   if (!store) return fail('GRAPH_UNAVAILABLE', '数据服务不可用', 503);
   let nodes: Array<{ props: Record<string, unknown> }>;
   try {
@@ -134,26 +171,30 @@ function readGoal(
   if (!isGoalContentVersion(goalContentVersion)) {
     return fail('GOAL_SHAPE_INVALID', '目标内容版本非法', 500);
   }
+  const goal: ExperienceGoal = {
+    goalId: props.goalId,
+    orgId: props.orgId,
+    title: props.title,
+    status: props.status,
+    priority: props.priority,
+    ownerDeptId: props.ownerDeptId,
+    assignedTo: typeof props.assignedTo === 'string' ? props.assignedTo : null,
+    deadline: props.deadline,
+    createdAt: props.createdAt,
+    metrics: props.metrics.map(metric => ({
+      metricId: typeof metric.metricId === 'string' && metric.metricId.length > 0 ? metric.metricId : null,
+      metricName: typeof metric.metricName === 'string' ? metric.metricName : '',
+      unit: typeof metric.unit === 'string' ? metric.unit : '',
+      targetValue: typeof metric.targetValue === 'number' ? metric.targetValue : 0,
+      computeContractId: typeof metric.computeContractId === 'string' ? metric.computeContractId : null,
+    })),
+    goalContentVersion,
+  };
   return {
     ok: true,
     data: {
-      goalId: props.goalId,
-      orgId: props.orgId,
-      title: props.title,
-      status: props.status,
-      priority: props.priority,
-      ownerDeptId: props.ownerDeptId,
-      assignedTo: typeof props.assignedTo === 'string' ? props.assignedTo : null,
-      deadline: props.deadline,
-      createdAt: props.createdAt,
-      metrics: props.metrics.map(metric => ({
-        metricId: typeof metric.metricId === 'string' && metric.metricId.length > 0 ? metric.metricId : null,
-        metricName: typeof metric.metricName === 'string' ? metric.metricName : '',
-        unit: typeof metric.unit === 'string' ? metric.unit : '',
-        targetValue: typeof metric.targetValue === 'number' ? metric.targetValue : 0,
-        computeContractId: typeof metric.computeContractId === 'string' ? metric.computeContractId : null,
-      })),
-      goalContentVersion,
+      goal,
+      acceptanceContext: acceptanceContextOf(props, viewerUserId),
     },
   };
 }
@@ -355,10 +396,10 @@ export function createGoalNavigationPort(deps: GoalNavigationPortDeps): GoalNavi
     now: () => deps.clock.now(),
     nowIso: () => deps.clock.nowIso(),
 
-    async readExperience({ orgId, goalId }) {
-      const goalResult = readGoal(deps.store, orgId, goalId);
+    async readExperience({ orgId, goalId, viewerUserId }) {
+      const goalResult = readGoal(deps.store, orgId, goalId, viewerUserId);
       if (!goalResult.ok) return goalResult;
-      const goal = goalResult.data;
+      const { goal, acceptanceContext } = goalResult.data;
       const errors: string[] = [];
       let readings: GoalReading[] = [];
       const latestByMetric: GoalExperience['evidence']['latestByMetric'] = {};
@@ -455,6 +496,7 @@ export function createGoalNavigationPort(deps: GoalNavigationPortDeps): GoalNavi
           recall,
           missingLinks,
           notes: ['reference_replayable_causality_not_established', 'no_threshold_or_cycle_change'],
+          acceptanceContext,
         },
       };
     },
@@ -462,7 +504,7 @@ export function createGoalNavigationPort(deps: GoalNavigationPortDeps): GoalNavi
     async recordDecision({ orgId, goalId, actor, decision }) {
       const goalResult = readGoal(deps.store, orgId, goalId);
       if (!goalResult.ok) return goalResult;
-      const invalid = validateDecision(goalResult.data, decision, deps.clock.now());
+      const invalid = validateDecision(goalResult.data.goal, decision, deps.clock.now());
       if (invalid) return invalid;
       if (!deps.decisionCapture) return fail('DECISION_WRITE_FAILED', '决策写端口未装配', 503);
       const ref = `goal-decision:${goalId}:${deps.clock.now()}:${Math.random().toString(36).slice(2, 10)}`;
@@ -500,7 +542,7 @@ export function createGoalNavigationPort(deps: GoalNavigationPortDeps): GoalNavi
     async recordReading({ orgId, goalId, actor, reading }) {
       const goalResult = readGoal(deps.store, orgId, goalId);
       if (!goalResult.ok) return goalResult;
-      const invalid = validateReading(goalResult.data, reading, deps.clock.now());
+      const invalid = validateReading(goalResult.data.goal, reading, deps.clock.now());
       if (invalid) return invalid;
       try {
         // object_id=goalId；period 来自人工输入；source_type=manual；null 表示确认缺失。

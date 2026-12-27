@@ -547,3 +547,51 @@ describe('#1537 §7-D 缺链与坏行', () => {
     expect(list(result.body, 'errors').some(error => String(error).includes('ROW_CORRUPT'))).toBe(true);
   });
 });
+
+describe('#610 acceptanceContext · 验签 viewer 与 GOAL responsible props', () => {
+  beforeEach(reset);
+
+  it('未指派：experience 始终带 acceptanceContext null/null/false', async () => {
+    const goalId = await createGoal('#610 未指派');
+    const result = await call('GET', `/api/workspace/goals/${goalId}/experience`, { token: tokA });
+    expect(result.status).toBe(200);
+    expect(data(result).acceptanceContext).toEqual({
+      responsibleUserId: null,
+      responsibleAssignmentVersion: null,
+      viewerIsResponsible: false,
+    });
+  });
+
+  it('负责人 = 验签 sub → true；同 org 别用户 → false；goalContentVersion 不变', async () => {
+    const goalId = await createGoal('#610 负责人上下文');
+    const before = data(await call('GET', `/api/workspace/goals/${goalId}/experience`, { token: tokA }));
+    const gcvBefore = (before.goal as Record<string, unknown>).goalContentVersion;
+    const node = store.queryNodesStrict('GOAL', { goalId }, 'growth')[0];
+    if (!node) throw new Error('目标节点不存在');
+    store.updateNode(node.id, {
+      ...node.props,
+      responsibleUserId: 'u-slice-a',
+      responsibleAssignmentVersion: 4,
+    }, 'growth');
+
+    const owner = await call('GET', `/api/workspace/goals/${goalId}/experience`, { token: tokA });
+    expect(owner.status).toBe(200);
+    expect(data(owner).acceptanceContext).toEqual({
+      responsibleUserId: 'u-slice-a',
+      responsibleAssignmentVersion: 4,
+      viewerIsResponsible: true,
+    });
+    expect((data(owner).goal as Record<string, unknown>).goalContentVersion).toBe(gcvBefore);
+
+    const sameOrgOther = await call('GET', `/api/workspace/goals/${goalId}/experience`, {
+      token: token(ORG, 'u-slice-other'),
+    });
+    expect(sameOrgOther.status).toBe(200);
+    expect(data(sameOrgOther).acceptanceContext).toEqual({
+      responsibleUserId: 'u-slice-a',
+      responsibleAssignmentVersion: 4,
+      viewerIsResponsible: false,
+    });
+    expect((data(sameOrgOther).goal as Record<string, unknown>).goalContentVersion).toBe(gcvBefore);
+  });
+});
