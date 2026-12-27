@@ -111,10 +111,10 @@ POST /api/conversations              → 对话 SSE 端点（多轮对话，D590
 GET  /api/sessions                   → 会话列表
 ```
 
-## 安全模型（D590/D593，单机本地信任声明）
+## 安全模型（D590/D593，单机本地信任声明；SF-02 白名单收口）
 
 本进程的部署形态是**单 GA 本地桌面/内网单机**：信任边界是机器本身，不是 HTTP 凭证。
-以下端点族免 JWT 直达（`src/middleware/auth.ts` 白名单，对齐 /api/sentinel/* 先例），
+以下端点族免 JWT 直达（`src/middleware/auth.ts` 白名单），
 这是"配置完 LLM 即可对话"（D575 承诺）的承重设计：
 
 - `POST /api/conversations`、`POST /api/conversations/:id/messages` — 对话 SSE
@@ -124,8 +124,20 @@ GET  /api/sessions                   → 会话列表
 - `GET /api/notifications*` — 通知（D593）
 - `GET|POST /api/solutions*` — 方案（D593）
 - `GET|POST /api/ga/clients`、`POST /api/ga/switch/:orgId` — GA 客户与切换（D593）
-- `GET /api/ontology/graph/:orgId`、`POST /api/ontology/ingest`、`GET|POST /api/knowledge/ask` — MCP HTTP 桥（D595，见下）
+- `GET /api/ontology/graph/:orgId`、`GET|POST /api/knowledge/ask` — MCP HTTP 只读桥（D595，见下）
+- `GET|HEAD /api/sentinel/*` — **只读**白名单（SF-02 起；写方法必须带 JWT）
 - 其余既有免认证面（/health、/api/auth/login、邀请直达等）不变
+
+**SF-02 白名单写认证收口**：`/api/sentinel/*` 仅 GET/HEAD 读继续免认证；所有非
+GET/HEAD 请求（含 `POST /api/sentinel/run/:id`、`POST /api/sentinel/tickets/:id/transition`、
+`POST /api/sentinel/alerts/:id/action`）不再免认证，必须带合法
+`Authorization: Bearer <JWT>`（无/无效 Bearer → 401）。
+`/api/ontology/ingest` 已移出白名单（任何 method 都须认证）。其它白名单读路径不变；
+合法 JWT 的跨 org 拒绝仍为 403。该门只修 **authentication**，**未做角色/部门授权
+（SF-07 仍 OPEN）**，SF-01/06/07/08 仍 OPEN、SF-09 PARTIAL。详见
+[`docs/sf02-whitelist-write-auth.md`](docs/sf02-whitelist-write-auth.md)。
+⚠️ 本地 MCP stdio 的 `ingest_document` HTTP 桥目前不带 Authorization ⇒ 生产姿态
+（`DEV_MODE=false`）会得到 401；属后续工单（本票不改白名单、不绕过）。
 
 其余全部端点仍走 JWT 认证（DEV_MODE=false + 无 Authorization → 401）。
 **多用户 / 公网部署前必须按施工图 §5.5 重构为会话级鉴权**（能力广告诚实化：
@@ -142,7 +154,8 @@ GET  /api/sessions                   → 会话列表
 无凭据自动 admin 只在 `DEV_MODE=true` **且** `SYNOVA_ALLOW_DEV_ADMIN=true` **且** 未设
 `JWT_SECRET` 时保留（`sub=dev-admin`, `role=admin`），仅供**本机开发/测试**，生产不得设置。
 仅设 `DEV_MODE` 时非白名单请求无有效 Bearer 仍 401；有效 `JWT_SECRET` 的验签路径、
-白名单可达性与跨 org 判定不变。另有仅 Vitest 运行器的 test-only 兼容例外
+白名单可达性与跨 org 判定不变（SF-02 收口的 sentinel 写路由 / ontology ingest 现在
+必须 JWT，见上）。另有仅 Vitest 运行器的 test-only 兼容例外
 （`NODE_ENV=test` **且** `VITEST=true`，仍须 `DEV_MODE=true` 且未设 `JWT_SECRET`；
 不是生产默认）。这是 SF-04 一项门禁，**不等于生产/公网安全**；
 其它 SF 门仍 OPEN。详见 [`docs/sf04-dev-admin-hardening.md`](docs/sf04-dev-admin-hardening.md)。
@@ -179,6 +192,12 @@ npm run mcp        # 等价 npx tsx src/mcp/index.ts
 
 写工具（4 个）：`sentinel_run`、`sentinel_run_all`（触发哨兵+工单闭环）、
 `diagnose_organization`（触发 LLM 花费）、`ingest_document`（写本体）。
+
+> ⚠️ **SF-02 后续缺口**：`ingest_document` 的 HTTP 桥
+> （`POST /api/ontology/ingest`）当前**不带** Authorization；该路径已移出白名单 ⇒
+> `DEV_MODE=false` 的生产姿态下此 MCP 写工具会收到 401。本票按写集只收 auth gate，
+> 不改 MCP 调用方/白名单；给 MCP 桥加认证需另票。其余 MCP HTTP 读桥
+> （`query_ontology` / `knowledge_ask`）仍在只读白名单。
 
 **客户端接入配置（mcpServers 片段，复制后改 cwd 为本仓库检出路径即可用）**：
 

@@ -355,9 +355,11 @@ describe('T10: sentinel_summary 诚实输出（DS3）', () => {
   });
 });
 
-// ═══ DS4 — 白名单三前缀（auth.ts isWhitelisted 经 jwtAuthMiddleware 行为收口，spec §8）═══
+// ═══ DS4 — 白名单前缀（auth.ts isWhitelisted 经 jwtAuthMiddleware 行为收口，spec §8）═══
+// SF-02（CompanyOS#603）: `/api/ontology/ingest` 已从白名单移除 ⇒ 匿名 mock req 现在 401；
+// `/api/ontology/graph/...`、`/api/knowledge/ask` 等只读白名单保持；sentinel 仅 GET/HEAD 读。
 
-describe('DS4: auth.ts 白名单三前缀（D595 MCP HTTP 桥）', () => {
+describe('DS4: auth.ts 白名单（D595 MCP HTTP 桥；SF-02 收口 ontology ingest）', () => {
   beforeEach(() => {
     process.env.JWT_SECRET = 'd595-whitelist-test-secret';
     process.env.DEV_MODE = 'false';
@@ -367,8 +369,8 @@ describe('DS4: auth.ts 白名单三前缀（D595 MCP HTTP 桥）', () => {
    *  桩对象经 Parameters<> 结构化断言进入中间件签名（CT-46：零 any/never/双断言）。 */
   type MwArgs = Parameters<typeof jwtAuthMiddleware>;
 
-  function probe(pathname: string): { nextCalled: boolean; statusCode?: number } {
-    const req = { path: pathname, headers: {} } as MwArgs[0];
+  function probe(pathname: string, method = 'GET'): { nextCalled: boolean; statusCode?: number } {
+    const req = { path: pathname, method, headers: {} } as MwArgs[0];
     const res = {
       statusCode: undefined as number | undefined,
       status(this: { statusCode?: number }, code: number) { this.statusCode = code; return this; },
@@ -381,10 +383,29 @@ describe('DS4: auth.ts 白名单三前缀（D595 MCP HTTP 桥）', () => {
 
   it.each([
     '/api/ontology/graph/org-001',       // query_ontology HTTP 桥
-    '/api/ontology/ingest',              // ingest_document HTTP 桥
     '/api/knowledge/ask?q=test-question', // knowledge_ask HTTP 桥
   ])('白名单命中 → pass through: %s', (pathname) => {
     const r = probe(pathname);
+    expect(r.nextCalled).toBe(true);
+  });
+
+  it.each([
+    ['/api/ontology/ingest', 'POST'],      // SF-02: ingest_document HTTP 桥 no longer whitelisted
+    ['/api/ontology/ingest', 'GET'],
+    ['/api/sentinel/run/s1', 'POST'],
+    ['/api/sentinel/tickets/t1/transition', 'POST'],
+    ['/api/sentinel/alerts/a1/action', 'POST'],
+  ])('SF-02 匿名不再白名单 → 401: %s %s', (pathname, method) => {
+    const r = probe(pathname, method);
+    expect(r.nextCalled).toBe(false);
+    expect(r.statusCode).toBe(401);
+  });
+
+  it.each([
+    ['/api/sentinel/tickets', 'GET'],
+    ['/api/sentinel/tickets', 'HEAD'],
+  ])('SF-02 sentinel 只读仍白名单 → pass through: %s %s', (pathname, method) => {
+    const r = probe(pathname, method);
     expect(r.nextCalled).toBe(true);
   });
 
