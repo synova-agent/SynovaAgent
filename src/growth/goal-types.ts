@@ -113,8 +113,14 @@ export interface Goal {
   status: GoalStatus;
   /** 负责部门 ID */
   ownerDeptId: string;
-  /** 具体负责人（可选） */
+  /** 具体负责人（可选，仅显示；不参与授权/身份判定） */
   assignedTo?: string;
+  /**
+   * 稳定负责人用户 ID（认证 userId/sub，来自权威 UserStore；不是 displayName/email）。
+   * 仅组织管理员可经 PUT /api/workspace/goals/:goalId/responsible 写入；缺省 = 未指派。
+   * assignedTo 仍只做显示；负责人接受授权替换不在本字段的前置范围。
+   */
+  responsibleUserId?: string;
   /** 创建时间（ISO-8601） */
   createdAt: string;
   /** 截止日期（ISO-8601） */

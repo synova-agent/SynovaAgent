@@ -10,6 +10,8 @@
  *   GET    /api/workspace/:deptId/alerts       — 部门告警（受免打扰过滤）
  *   GET    /api/workspace/:deptId/next-action  — 推荐下一步行动
  *   PUT    /api/workspace/goals/:goalId/target — 调整 Goal 目标值
+ *   PUT    /api/workspace/goals/:goalId/responsible — 组织管理员指派稳定负责人 userId
+ *   GET    /api/workspace/goals/:goalId/responsible — 同 org 已认证用户读回负责人 userId
  *   GET    /api/workspace/goals/:goalId/experience — 目标详情只读模型
  *   POST   /api/workspace/goals/:goalId/decisions — 目标处形成决定
  *   POST   /api/workspace/goals/:goalId/readings — 登记人工结果读数
@@ -59,7 +61,14 @@ import { extractAuthFromRequest } from '../middleware/auth';
 import { getCurrentDepartmentIds } from '../services/request-context';
 // #1322: 生产唯一审计写通道（AuditStore 类只有 log():void，本域接口要 write→Promise）
 import { AuditService } from '../services/audit-service';
-import { listGoalsByOrg, getGoal, updateGoalStatus } from '../growth/goal-store';
+import {
+  listGoalsByOrg,
+  getGoal,
+  updateGoalStatus,
+  getGoalResponsibleUserId,
+  setGoalResponsibleUserId,
+} from '../growth/goal-store';
+import { UserStore } from '../growth/user-store';
 import { selectPath, confirmByGa, updateProposalStatus, getProposal } from '../growth/proposal-store';
 import { generateProposalFromDiagnosis, generateGoalFromProposal, startProposalExecution } from '../growth/proposal-engine';
 import type { GraphBridgeLike, AuditStoreLike, Goal } from '../growth/goal-types';
@@ -833,6 +842,142 @@ router.post('/api/workspace/goals/:goalId/decisions/:rowId/verification', async 
     const message = err instanceof Error ? err.message : String(err);
     log.warn({ code: 'VERIFICATION_WRITE_FAILED', err: message }, '目标回验写入异常');
     res.status(503).json({ ok: false, code: 'VERIFICATION_WRITE_FAILED', error: message, degraded: true });
+  }
+});
+
+// ════════════════════════════════════════════════════════════════
+// 稳定 Goal 负责人身份（#608，负责人接受前置）
+//
+//   PUT /api/workspace/goals/:goalId/responsible — 仅同 org admin 指派/改派
+//   GET /api/workspace/goals/:goalId/responsible — 同 org 已认证用户读回
+//
+// 身份真源：写入值只能是权威 UserStore.getById 查出、status==='active' 且
+// orgId===auth.orgId 的 userId（验签 sub 同源）。assignedTo/displayName 只做显示，
+// 绝不当身份或授权判据。旧 ManagerAcceptance 授权本票不改。
+// 新字段不进 goalContentVersionOf（后续负责人授权票再处理失效）。
+// ════════════════════════════════════════════════════════════════
+
+/**
+ * 解析负责人指派请求体：仅接受恰好一个字段 `responsibleUserId` 的非空 trim 字符串
+ * （≤128 字符）；其余形状一律拒绝（不写）。
+ */
+function parseResponsibleUserIdBody(
+  body: unknown,
+): { ok: true; responsibleUserId: string } | { ok: false; error: string } {
+  if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+    return { ok: false, error: 'request body 必须是只含 responsibleUserId 的 JSON 对象' };
+  }
+  const keys = Object.keys(body);
+  if (keys.length !== 1 || keys[0] !== 'responsibleUserId') {
+    return { ok: false, error: 'request body 仅允许 responsibleUserId 字段' };
+  }
+  const raw = (body as Record<string, unknown>).responsibleUserId;
+  if (typeof raw !== 'string') {
+    return { ok: false, error: 'responsibleUserId 必须是字符串' };
+  }
+  const responsibleUserId = raw.trim();
+  if (responsibleUserId.length === 0) {
+    return { ok: false, error: 'responsibleUserId 不能为空' };
+  }
+  if (responsibleUserId.length > 128) {
+    return { ok: false, error: 'responsibleUserId 过长' };
+  }
+  return { ok: true, responsibleUserId };
+}
+
+router.put('/api/workspace/goals/:goalId/responsible', (req: Request, res: Response) => {
+  const auth = requireOrgId(req, res);
+  if (!auth) return;
+  if (auth.rbac.role !== 'admin') {
+    denyRbac(res, 'admin_required', auth.rbac);
+    return;
+  }
+  const graphStore = readGraphStore(req);
+  if (!graphStore) {
+    log.error({ code: 'GRAPH_UNAVAILABLE', goalId: req.params.goalId }, 'Goal 负责人指派失败：图存储不可用');
+    res.status(503).json({ ok: false, code: 'GRAPH_UNAVAILABLE', error: '图存储不可用', degraded: true });
+    return;
+  }
+  try {
+    const goalId = String(req.params.goalId);
+    const parsed = parseResponsibleUserIdBody(req.body);
+    if (!parsed.ok) {
+      log.warn({ code: 'VALIDATION_ERROR', goalId }, 'Goal 负责人指派被拒：请求体不合法');
+      res.status(400).json({ ok: false, code: 'VALIDATION_ERROR', error: parsed.error });
+      return;
+    }
+
+    // 不同租户与不存在同码同形（404）⇒ 不泄漏目标 id 的存在性。
+    const goal = getGoal(goalId, graphStore, WORKSPACE_GRAPH);
+    if (!goal || goal.orgId !== auth.orgId) {
+      log.warn({ code: 'GOAL_NOT_FOUND', goalId, orgId: auth.orgId }, 'Goal 负责人指派未执行：目标不存在或非本租户');
+      res.status(404).json({ ok: false, code: 'GOAL_NOT_FOUND', error: 'goal not found' });
+      return;
+    }
+
+    // 权威用户身份来源（不用 displayName/email/assignedTo/客户端自报）。
+    const target = new UserStore(graphStore).getById(parsed.responsibleUserId);
+    if (!target || target.orgId !== auth.orgId) {
+      log.warn({ code: 'USER_NOT_FOUND', goalId, orgId: auth.orgId }, 'Goal 负责人指派未执行：目标用户不存在或非本租户');
+      res.status(404).json({ ok: false, code: 'USER_NOT_FOUND', error: 'user not found' });
+      return;
+    }
+    if (target.status !== 'active') {
+      log.warn({ code: 'USER_INACTIVE', goalId, orgId: auth.orgId }, 'Goal 负责人指派未执行：目标用户非 active');
+      res.status(400).json({ ok: false, code: 'USER_INACTIVE', error: 'user is not active' });
+      return;
+    }
+
+    const previous = getGoalResponsibleUserId(goalId, graphStore, WORKSPACE_GRAPH);
+    setGoalResponsibleUserId(goalId, target.userId, graphStore, WORKSPACE_GRAPH);
+
+    // 审计只记 old/new responsibleUserId（不写 key；actor 来自验签 identity）。
+    workspaceAuditStore.write({
+      orgId: auth.orgId,
+      actorId: auth.rbac.userId,
+      actorRole: auth.rbac.role,
+      action: 'goal.responsibleUserId.set',
+      targetType: 'GOAL',
+      targetId: goalId,
+      oldValue: JSON.stringify({ responsibleUserId: previous }),
+      newValue: JSON.stringify({ responsibleUserId: target.userId }),
+    }).catch((err: unknown) => {
+      const msg = err instanceof Error ? err.message : String(err);
+      log.warn({ err: msg, goalId }, 'Goal 负责人变更审计日志写入失败');
+    });
+
+    log.info({ goalId, orgId: auth.orgId, responsibleUserId: target.userId }, 'Goal 负责人 userId 已指派');
+    res.status(200).json({ ok: true, data: { goalId, responsibleUserId: target.userId } });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    log.error({ err: msg, goalId: req.params.goalId }, 'Goal 负责人指派失败');
+    res.status(500).json({ ok: false, error: msg, degraded: true });
+  }
+});
+
+router.get('/api/workspace/goals/:goalId/responsible', (req: Request, res: Response) => {
+  const auth = requireOrgId(req, res);
+  if (!auth) return;
+  const graphStore = readGraphStore(req);
+  if (!graphStore) {
+    log.error({ code: 'GRAPH_UNAVAILABLE', goalId: req.params.goalId }, 'Goal 负责人读回失败：图存储不可用');
+    res.status(503).json({ ok: false, code: 'GRAPH_UNAVAILABLE', error: '图存储不可用', degraded: true });
+    return;
+  }
+  try {
+    const goalId = String(req.params.goalId);
+    const goal = getGoal(goalId, graphStore, WORKSPACE_GRAPH);
+    if (!goal || goal.orgId !== auth.orgId) {
+      log.warn({ code: 'GOAL_NOT_FOUND', goalId, orgId: auth.orgId }, 'Goal 负责人读回未执行：目标不存在或非本租户');
+      res.status(404).json({ ok: false, code: 'GOAL_NOT_FOUND', error: 'goal not found' });
+      return;
+    }
+    const responsibleUserId = getGoalResponsibleUserId(goalId, graphStore, WORKSPACE_GRAPH);
+    res.status(200).json({ ok: true, data: { goalId, responsibleUserId } });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    log.error({ err: msg, goalId: req.params.goalId }, 'Goal 负责人读回失败');
+    res.status(500).json({ ok: false, error: msg, degraded: true });
   }
 });
 

@@ -17,6 +17,8 @@ import type {
   GoalMember, GoalAssignment, GoalCoverage, GoalPropagationResult,
 } from './goal-types';
 import { DecisionRecordStore } from './decision-record';
+// #608: 不新增系统时钟直取（tests/contract/time-injection.test.ts 棘轮）→ 用全仓唯一注入点
+import { systemClock } from '../services/clock';
 
 const log = createLogger('growth/goal-store');
 
@@ -221,6 +223,70 @@ export function getGoal(goalId: string, store: GraphBridgeLike, graph: string = 
     log.error({ err: msg, goalId }, '获取 Goal 失败');
     return null;
   }
+}
+
+/**
+ * 读取 Goal 的稳定负责人用户 ID（`responsibleUserId`）。
+ *
+ * 契约:
+ *   @input  — goalId + store（GraphBridgeLike）+ graph（默认 'growth'）
+ *   @output — 非空 string（已指派）或 null（未指派 / Goal 不存在 / 字段缺失或空）
+ *   @degraded — 无：存储异常按既有 getGoal 契约 `log.error` 后返回 null
+ *   @note 需区分「Goal 不存在」与「未指派」时，调用方先用 getGoal/org 校验做 404 判定。
+ */
+export function getGoalResponsibleUserId(
+  goalId: string,
+  store: GraphBridgeLike,
+  graph: string = 'growth',
+): string | null {
+  const goal = getGoal(goalId, store, graph);
+  if (!goal) return null;
+  const value = goal.responsibleUserId;
+  return typeof value === 'string' && value.trim().length > 0 ? value : null;
+}
+
+/**
+ * 设置 Goal 的稳定负责人用户 ID（只写 `responsibleUserId` + `lastModifiedAt`）。
+ *
+ * 契约:
+ *   @input  — goalId + responsibleUserId（调用方已按权威 UserStore 验证存在/active/同 org）
+ *             + store + graph（默认 'growth'）
+ *   @output — 返回旧 responsibleUserId；原未指派 → null
+ *   @degraded — 无：目标不存在 / 非法 GOAL props → 抛 Error；store.updateNode 失败 →
+ *               `log.error` 后抛出（调用方路由 500 + degraded，不静默）
+ *   @note 保留其它全部 props（assignedTo/status/metrics…原样）；不修改 goalContentVersionOf
+ *         纳入的任一内容字段；审计由掌握验签 admin actor 的调用方写入。
+ */
+export function setGoalResponsibleUserId(
+  goalId: string,
+  responsibleUserId: string,
+  store: GraphBridgeLike,
+  graph: string = 'growth',
+): string | null {
+  let resolved: { nodeId: string; props: Record<string, unknown> } | null = null;
+  try {
+    resolved = resolveEntityNode('GOAL', 'goalId', goalId, store, graph);
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    log.error({ err: msg, goalId }, '获取 Goal 失败');
+  }
+  if (!resolved || !isGoalProps(resolved.props)) {
+    throw new Error(`Goal ${goalId} 不存在`);
+  }
+  const goal = resolved.props;
+  const previous = typeof goal.responsibleUserId === 'string' && goal.responsibleUserId.trim().length > 0
+    ? goal.responsibleUserId
+    : null;
+  const updatedProps = { ...goal, responsibleUserId, lastModifiedAt: systemClock.nowIso() };
+  try {
+    store.updateNode(resolved.nodeId, { ...updatedProps }, graph);
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    log.error({ err: msg, goalId }, 'Goal 负责人更新失败');
+    throw new Error(`更新 Goal 负责人失败: ${msg}`);
+  }
+  log.info({ goalId, responsibleUserId }, 'Goal 负责人 userId 已更新');
+  return previous;
 }
 
 /**
