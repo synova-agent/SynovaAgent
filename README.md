@@ -191,6 +191,18 @@ SF-07/08 仍 OPEN、SF-09 PARTIAL（SF-06 见下）。详见
 
 **SF-06 JWT 默认 TTL 与撤销持久化**：未设 `JWT_EXPIRY` 时默认 **8 小时**（原 7 天）；`JWT_EXPIRY` 正整数仍显式覆盖。`revokeToken` 验签通过后把 `jti` + `expires_at` + `revoked_at` 写入 SQLite 新表 `jwt_revocations`（迁移 010，`SCHEMA_VERSION=10`），内存 `Set` 保留为快速路径；`isTokenRevoked` / `verifyJwtToken` 同时查内存 + DB，重启/新连接后已撤销且未过期的 token 仍 `Token revoked`（过期按原 `Token expired`）。撤销记录只含 jti/过期时间/撤销时间（无 token 原文，SQL 参数化）；`clearRevokedTokens` 同时清内存与表；`expires_at < now` 的过期行由 `purgeExpired` 清理（不删未过期）。DB 未 init 的单元测试退回仅内存并 `log.warn`；DB 读写异常带 typed code + log，读异常 fail-closed 401（不 500）、写异常 fail-loud。不改 JWT 格式 / 角色 / refresh 契约；**SF-07/08 仍 OPEN，SF-09 PARTIAL**。详见 [`docs/sf06-jwt-revocation-persistence.md`](docs/sf06-jwt-revocation-persistence.md)。
 
+**Goal 稳定负责人 userId（#608，负责人接受前置）**：`Goal` 新增可选 `responsibleUserId`
+（验签 userId/sub，来自权威 UserStore，不是 displayName；`assignedTo` 仍只是显示）。
+`PUT /api/workspace/goals/:goalId/responsible` 仅同 org admin 可用
+（`req.rbac.authenticated===true && req.rbac.role==='admin'`）：请求体仅
+`{responsibleUserId: string}`，目标用户须由 UserStore 查到、`status==='active'` 且同 org；
+成功只写该 GOAL props 的 `responsibleUserId`/`lastModifiedAt`，不改 `assignedTo`/status/
+`goalContentVersionOf`；审计 actor 为 admin sub，old/new 只记 userId。`GET` 同路径供同 org
+已认证用户读回（未指派 `null`；跨 org/不存在 404）。非 admin PUT 403，未知/inactive/异 org
+用户拒绝不写。**旧 ManagerAcceptance（同部门 manager）授权/表/路由本票不改**；本字段当前
+不参与授权，负责人接受替换是后续票。详见
+[`docs/goal-responsible-user-id.md`](docs/goal-responsible-user-id.md)。
+
 ## MCP 接入（D595，stdio 本机信任声明）
 
 SynovaAgent 通过 **stdio MCP server** 把哨兵/诊断/本体/知识/会话能力暴露给企业已有
