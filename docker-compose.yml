@@ -31,11 +31,12 @@ services:
       - LLM_API_KEY=${LLM_API_KEY:-}
       - LLM_BASE_URL=${LLM_BASE_URL:-https://api.deepseek.com/v1}
       - LLM_MODEL=${LLM_MODEL:-deepseek-v4-flash}
-      - ENGINE_TOKENS=${ENGINE_TOKENS:-change-me-in-production}
+      # SF-05 (#601): 两项均必填（无默认值）；未设置时 compose 直接报错，不再使用已知默认口令
+      - ENGINE_TOKENS=${ENGINE_TOKENS:?Set a random ENGINE_TOKENS (required; no default)}
       - FEISHU_APP_ID=${FEISHU_APP_ID:-}
       - FEISHU_APP_SECRET=${FEISHU_APP_SECRET:-}
       - SYNOVA_DB_PATH=/app/data/synova.db
-      - CREDENTIAL_MASTER_KEY=${CREDENTIAL_MASTER_KEY:-}
+      - CREDENTIAL_MASTER_KEY=${CREDENTIAL_MASTER_KEY:?Set a strong random CREDENTIAL_MASTER_KEY (required; 32+ chars, not a placeholder)}
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:3000/health').then(r=>r.ok?process.exit(0):process.exit(1)).catch(()=>process.exit(1))"]
       interval: 30s

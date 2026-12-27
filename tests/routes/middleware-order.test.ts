@@ -43,7 +43,7 @@ import { createServer } from '../../src/server';
 // （typed error → server.ts 的 process.exit(1)）。本文件**不测主密钥**，只测中间件顺序/路由守卫
 // ⇒ 显式提供一个测试密钥（放在模块体，早于 beforeAll 里的 createServer()；不改安全口径）。
 if (!process.env['CREDENTIAL_MASTER_KEY']) {
-  process.env['CREDENTIAL_MASTER_KEY'] = 'test-master-key-e2-838';
+  process.env['CREDENTIAL_MASTER_KEY'] = 'test-master-key-e2-838-0123456789abcdef0123456789abcdef';
 }
 import { signJwtToken } from '../../src/middleware/auth';
 
