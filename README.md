@@ -214,6 +214,17 @@ UserStore active 同 org 真人）；负责人自己的合法角色（admin/mana
 404 不泄漏）。旧对象名/表/API 路径/固定声明不变；不改 schema/migration。详见
 [`docs/responsible-acceptance-implementation-1a.md`](docs/responsible-acceptance-implementation-1a.md)。
 
+**GoalExperience 负责人接受只读上下文（#610）**：`GET /api/workspace/goals/:goalId/experience`
+的 `GoalExperience` 响应 additive 增 `acceptanceContext: {responsibleUserId,
+responsibleAssignmentVersion, viewerIsResponsible}`。`responsibleUserId` 取 GOAL props
+（string trim 非空）；`responsibleAssignmentVersion` 仅合法非负整数，否则 `null`；
+`viewerIsResponsible` 仅当验签 caller（`req.auth.sub` / `req.rbac.userId`）等于当前负责人
+且负责人版本合法时 `true`，其余 `false`；未指派 / 缺 version → null/false。不从
+query/body/role/部门/displayName/assignedTo 兜底。它只是只读 capability hint，**不是**
+写授权，也不代表已接受；`ManagerAcceptance` 授权逻辑与所有其它 GoalExperience 字段 /
+`goalContentVersion` 不变。详见
+[`docs/acceptance-context-read-1a.md`](docs/acceptance-context-read-1a.md)。
+
 ## MCP 接入（D595，stdio 本机信任声明）
 
 SynovaAgent 通过 **stdio MCP server** 把哨兵/诊断/本体/知识/会话能力暴露给企业已有

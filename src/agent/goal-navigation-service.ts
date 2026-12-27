@@ -126,6 +126,20 @@ export interface GoalRecallEntry {
   summary: string;
 }
 
+/**
+ * #610 负责人接受只读上下文：COS 右栏「负责人接受」UI 的能力提示。
+ *
+ * - `responsibleUserId`: GOAL props.responsibleUserId（trim 非空后的值）；缺失/空 → null
+ * - `responsibleAssignmentVersion`: 合法非负整数；缺失/非法 → null
+ * - `viewerIsResponsible`: 仅当验签 caller 与当前负责人相同且负责人版本合法时 true。
+ *   这是只读提示，不是写授权；真正的 ManagerAcceptance 授权仍只在服务层。
+ */
+export interface GoalAcceptanceContext {
+  responsibleUserId: string | null;
+  responsibleAssignmentVersion: number | null;
+  viewerIsResponsible: boolean;
+}
+
 export interface GoalExperience {
   goal: ExperienceGoal;
   evidence: {
@@ -142,6 +156,8 @@ export interface GoalExperience {
   };
   missingLinks: string[];
   notes: string[];
+  /** #610 负责人接受只读上下文（成功读取的响应中始终存在）。 */
+  acceptanceContext: GoalAcceptanceContext;
 }
 
 export interface GoalDecisionRecord {
@@ -163,7 +179,12 @@ export type GoalNavResult<T> =
 export interface GoalNavigationPort {
   now(): number;
   nowIso(): string;
-  readExperience(input: { orgId: string; goalId: string }): Promise<GoalNavResult<GoalExperience>>;
+  readExperience(input: {
+    orgId: string;
+    goalId: string;
+    /** 验签 caller 的 userId（req.auth.sub / rbac.userId）；只用于只读 viewerIsResponsible 提示。 */
+    viewerUserId?: string;
+  }): Promise<GoalNavResult<GoalExperience>>;
   recordDecision(input: {
     orgId: string;
     goalId: string;
