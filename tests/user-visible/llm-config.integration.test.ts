@@ -9,7 +9,7 @@ import { isRecord, listen, request, type RunningHttpServer } from './support/htt
 import { installRendererWindow, LLM_ENV_KEYS, saveEnvironment } from './support/environment';
 
 const API_KEY = 'uv-test-key-12345';
-const restoreEnv = saveEnvironment(['SYNOVA_DATA_DIR', ...LLM_ENV_KEYS]);
+const restoreEnv = saveEnvironment(['SYNOVA_DATA_DIR', ...LLM_ENV_KEYS, 'SYNOVA_LLM_ALLOWED_BASE_URLS']);
 let tempDir = '';
 let running: RunningHttpServer;
 
@@ -17,6 +17,8 @@ beforeAll(async () => {
   tempDir = mkdtempSync(join(tmpdir(), 'synova-uv01-'));
   process.env.SYNOVA_DATA_DIR = tempDir;
   for (const key of LLM_ENV_KEYS) delete process.env[key];
+  // SF-01 #606：仅为本测试的本地 mock upstream（127.0.0.1:19001）显式 allowlist。
+  process.env.SYNOVA_LLM_ALLOWED_BASE_URLS = 'http://127.0.0.1:19001';
   const app = express();
   app.use(express.json());
   app.use(llmConfigRoutes);
