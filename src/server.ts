@@ -23,6 +23,7 @@ import { buildInheritedContext, detectConflicts } from './agent/workspace-servic
 // Code Review A1+A3: 凭证加密 + L5 事件总线初始化
 import { CredentialVault } from './security/credential-vault';
 import { createCorsPolicyMiddleware, isLoopbackBindHost, parseAllowedCorsOrigins, resolveBindHost } from './security/network-exposure'; // SF-03 (#599): 精确 CORS allowlist + 默认 loopback 监听
+import { createLlmConfigLoopbackGate } from './security/llm-config-exposure'; // SF-01 (#605): pre-auth LLM 配置只允许本机 loopback
 // D603 跨层修复（簇5）: OntologyEventBus 初始化已集中 Bootstrap Phase 1c（deploy/bootstrap.ts:759-760
 // 动态装配）；server.ts 的静态 import 为死引用，直接移除（铁律 39: L1 不直触 l5/）。
 import homeRoutes from './routes/home';
@@ -504,6 +505,9 @@ export async function createServer(): Promise<Server> {
   // （spec §6 决策 5: 无认证，对齐 credentials.ts 语义；credentials.ts 本体在 L34x 挂载点
   // 位于 auth 之后，生产态被全局 JWT 拦截——其"无认证"仅路由层成立，本卡实测发现，
   // 已在 evidence/D575/ 登记。/api/llm/* 走"先于 JWT 挂载"路径实现同等语义）。
+  // SF-01 (#605): pre-auth LLM 配置入口只允许本机 loopback（socket 远端 + Host，无转发头）；
+  // 其余 403 LLM_CONFIG_LOOPBACK_ONLY，不触达原 llmConfigRoutes handler。baseUrl SSRF 白名单不在本票。
+  app.use('/api/llm', createLlmConfigLoopbackGate());
   app.use(llmConfigRoutes);
   // D590 裁决②: 410 拦截先于 JWT——下线信号对所有客户端显式（含未认证的 ga 页轮询器，
   // 否则未认证客户端看到 401，裁决②的"显式下线 + 轮询止停"对它们不生效）
