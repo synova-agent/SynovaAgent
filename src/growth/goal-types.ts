@@ -118,9 +118,16 @@ export interface Goal {
   /**
    * 稳定负责人用户 ID（认证 userId/sub，来自权威 UserStore；不是 displayName/email）。
    * 仅组织管理员可经 PUT /api/workspace/goals/:goalId/responsible 写入；缺省 = 未指派。
-   * assignedTo 仍只做显示；负责人接受授权替换不在本字段的前置范围。
+   * 当前负责人是 ManagerAcceptance 创建的唯一授权依据（#609）；assignedTo 仍只做显示。
    */
   responsibleUserId?: string;
+  /**
+   * 负责人指派版本（#609）：每次实际改变 responsibleUserId 时 +1（同值再指派不变）；
+   * 缺省视为 0。随 ManagerAcceptance 保存在 accepted_by_json 内部字段，
+   * 版本不再匹配的旧接受一律 outdated，A→B→A 改回原负责人也不得复活。
+   * 不进 goalContentVersionOf（负责人变更不是内容版本变化）。
+   */
+  responsibleAssignmentVersion?: number;
   /** 创建时间（ISO-8601） */
   createdAt: string;
   /** 截止日期（ISO-8601） */

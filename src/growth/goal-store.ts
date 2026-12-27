@@ -246,7 +246,8 @@ export function getGoalResponsibleUserId(
 }
 
 /**
- * 设置 Goal 的稳定负责人用户 ID（只写 `responsibleUserId` + `lastModifiedAt`）。
+ * 设置 Goal 的稳定负责人用户 ID（写 `responsibleUserId` + `responsibleAssignmentVersion` +
+ * `lastModifiedAt`）。
  *
  * 契约:
  *   @input  — goalId + responsibleUserId（调用方已按权威 UserStore 验证存在/active/同 org）
@@ -256,6 +257,8 @@ export function getGoalResponsibleUserId(
  *               `log.error` 后抛出（调用方路由 500 + degraded，不静默）
  *   @note 保留其它全部 props（assignedTo/status/metrics…原样）；不修改 goalContentVersionOf
  *         纳入的任一内容字段；审计由掌握验签 admin actor 的调用方写入。
+ *   @note 负责人版本（#609）：只有 previous !== responsibleUserId 才 +1（缺省 0）；
+ *         同值再指派不改版本。A→B→A 继续累加，旧接受因此永久失效。
  */
 export function setGoalResponsibleUserId(
   goalId: string,
@@ -277,7 +280,19 @@ export function setGoalResponsibleUserId(
   const previous = typeof goal.responsibleUserId === 'string' && goal.responsibleUserId.trim().length > 0
     ? goal.responsibleUserId
     : null;
-  const updatedProps = { ...goal, responsibleUserId, lastModifiedAt: systemClock.nowIso() };
+  const rawVersion = goal.responsibleAssignmentVersion;
+  const currentVersion = typeof rawVersion === 'number' && Number.isInteger(rawVersion) && rawVersion >= 0
+    ? rawVersion
+    : 0;
+  const responsibleAssignmentVersion = previous === responsibleUserId
+    ? currentVersion
+    : currentVersion + 1;
+  const updatedProps = {
+    ...goal,
+    responsibleUserId,
+    responsibleAssignmentVersion,
+    lastModifiedAt: systemClock.nowIso(),
+  };
   try {
     store.updateNode(resolved.nodeId, { ...updatedProps }, graph);
   } catch (err: unknown) {
@@ -285,7 +300,7 @@ export function setGoalResponsibleUserId(
     log.error({ err: msg, goalId }, 'Goal 负责人更新失败');
     throw new Error(`更新 Goal 负责人失败: ${msg}`);
   }
-  log.info({ goalId, responsibleUserId }, 'Goal 负责人 userId 已更新');
+  log.info({ goalId, responsibleUserId, responsibleAssignmentVersion }, 'Goal 负责人 userId 已更新');
   return previous;
 }
 

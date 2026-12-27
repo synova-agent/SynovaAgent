@@ -853,8 +853,10 @@ router.post('/api/workspace/goals/:goalId/decisions/:rowId/verification', async 
 //
 // 身份真源：写入值只能是权威 UserStore.getById 查出、status==='active' 且
 // orgId===auth.orgId 的 userId（验签 sub 同源）。assignedTo/displayName 只做显示，
-// 绝不当身份或授权判据。旧 ManagerAcceptance 授权本票不改。
-// 新字段不进 goalContentVersionOf（后续负责人授权票再处理失效）。
+// 绝不当身份或授权判据。
+// #609：ManagerAcceptance 创建授权只认这里的 responsibleUserId（=== actor.subjectId）；
+// 每次实际改负责人 +1 的 responsibleAssignmentVersion 随接受保存，旧接受据此永久失效。
+// 两者都不进 goalContentVersionOf（负责人变更不是内容版本变化）。
 // ════════════════════════════════════════════════════════════════
 
 /**

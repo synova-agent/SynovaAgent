@@ -199,9 +199,20 @@ SF-07/08 仍 OPEN、SF-09 PARTIAL（SF-06 见下）。详见
 成功只写该 GOAL props 的 `responsibleUserId`/`lastModifiedAt`，不改 `assignedTo`/status/
 `goalContentVersionOf`；审计 actor 为 admin sub，old/new 只记 userId。`GET` 同路径供同 org
 已认证用户读回（未指派 `null`；跨 org/不存在 404）。非 admin PUT 403，未知/inactive/异 org
-用户拒绝不写。**旧 ManagerAcceptance（同部门 manager）授权/表/路由本票不改**；本字段当前
-不参与授权，负责人接受替换是后续票。详见
-[`docs/goal-responsible-user-id.md`](docs/goal-responsible-user-id.md)。
+用户拒绝不写。`responsibleUserId` 自 #609 起是 ManagerAcceptance 创建唯一授权依据（见下段）。
+详见 [`docs/goal-responsible-user-id.md`](docs/goal-responsible-user-id.md)。
+
+**负责人接受授权（#609）**：`ManagerAcceptance` 创建改为只认该 Goal **当前**
+`responsibleUserId`（`goal.responsibleUserId === 验签 actor.subjectId`，且该 subject 是
+UserStore active 同 org 真人）；负责人自己的合法角色（admin/manager/liaison/staff/ga）不限。
+同部门 manager、admin、ga、staff、liaison、未指派、displayName/assignedTo 同名者一律
+403 `ROLE_NOT_ALLOWED` 不写。`Goal.responsibleAssignmentVersion` 在每次实际改派负责人时
++1（同值不改；缺省=0）；接受把当时版本存进 `accepted_by_json` 内部字段（公开 `acceptedBy`
+仍只有 `type/subjectId/displayName/role`）。`status` 派生同时校验 `goalContentVersion`
++ 当前负责人 + 负责人版本：改派后旧接受 `outdated`，A→B→A 改回原负责人也不复活；
+缺负责人版本的 legacy 记录不 active。list/get 放开到同 org active 已认证用户（跨 org 仍
+404 不泄漏）。旧对象名/表/API 路径/固定声明不变；不改 schema/migration。详见
+[`docs/responsible-acceptance-implementation-1a.md`](docs/responsible-acceptance-implementation-1a.md)。
 
 ## MCP 接入（D595，stdio 本机信任声明）
 

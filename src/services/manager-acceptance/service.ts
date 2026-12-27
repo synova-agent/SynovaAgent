@@ -1,9 +1,13 @@
 /**
- * ManagerAcceptance service — Synova 权威的 ManagerAcceptance v1。
+ * ManagerAcceptance service — Synova 权威的 ManagerAcceptance v1（#609 负责人接受授权）。
  *
- * 三件事: (1) 认权威 UserStore 的 active 真人与同部门 manager;
+ * 三件事: (1) 认权威 UserStore 的 active 同 org 真人，且 caller 必须是该 Goal **当前**
+ *         `responsibleUserId`（唯一授权依据；role/department/displayName/assignedTo 都不是 gate）;
  * (2) 校验 goalContentVersion/declaration/scope/supersedes;
  * (3) 追加不可变记录 + (org,goal,key) 幂等 + 并发只留一条 active + 既有 AuditStore 事件。
+ *
+ * 接受绑定的 `responsibleAssignmentVersion` 存于 accepted_by_json 内部字段（公开 acceptedBy
+ * 仍只有 type/subjectId/displayName/role），负责人/负责人版本/内容版本任一不匹配 → outdated。
  *
  * 不写 Goal / GoalDecision / Goal.status / reviewAt / c5_commitment_refs。
  *
@@ -11,7 +15,7 @@
  * @output ManagerAcceptance 读模型 / 带 HTTP 映射的显式失败
  * @degraded 审计写入沿用 AuditStore 降级 (log.warn)，主记录已提交为权威;
  *           任何写事务异常回滚 → 5xx ACCEPTANCE_WRITE_FAILED，不留半条
- * @authority UserStore = 身份/角色真源；GOAL props = 内容/版本真源；SQLite = 接受真源
+ * @authority UserStore = 身份真源；GOAL props = 内容/负责人/版本真源；SQLite = 接受真源
  * @not-here 不验 JWT、不读 req.body 身份、不建第二审计账本、不改旧表
  * @error 失败均返回 {ok:false,httpStatus,code,error}; 不抛给路由 (写异常映射 5xx)
  */
@@ -125,6 +129,8 @@ interface LoadedGoal {
   orgId: string;
   ownerDeptId: string;
   goalContentVersion: string;
+  responsibleUserId: string | null;
+  responsibleAssignmentVersion: number;
 }
 
 interface ValidatedCreateBody {
@@ -132,6 +138,14 @@ interface ValidatedCreateBody {
   declaration: string;
   scope: ManagerAcceptanceScope;
   supersedesAcceptanceId?: string;
+}
+
+/**
+ * accepted_by_json 的内部存储形态：公开四字段 + 不对外暴露的负责人版本。
+ * 旧（#596 时代）记录无 responsibleAssignmentVersion → 视为版本缺失，永不 active。
+ */
+interface StoredAcceptedBy extends ManagerAcceptanceAcceptedBy {
+  responsibleAssignmentVersion?: number;
 }
 
 function failure(
@@ -219,7 +233,6 @@ function bodyFingerprint(body: ValidatedCreateBody): string {
 function authorizeActor(
   deps: ManagerAcceptanceDeps,
   actor: ManagerAcceptanceActorContext,
-  requireManagerRole: boolean,
 ): { ok: true; actor: AuthorizedActor } | ManagerAcceptanceFailure {
   if (!actor.authenticated || actor.subjectId.trim().length === 0 || actor.orgId.trim().length === 0) {
     return failure(401, 'UNAUTHORIZED', 'authentication is required');
@@ -240,9 +253,6 @@ function authorizeActor(
   }
   if (record.orgId !== actor.orgId) {
     return failure(403, 'ORG_NOT_ALLOWED', 'actor organization does not match token organization');
-  }
-  if (requireManagerRole && record.role !== 'manager') {
-    return failure(403, 'ROLE_NOT_ALLOWED', 'only a same-department manager may perform this action');
   }
   return { ok: true, actor: { subjectId: actor.subjectId, orgId: actor.orgId, record } };
 }
@@ -285,6 +295,18 @@ function loadGoal(
   if (!isGoalContentVersion(goalContentVersion)) {
     return failure(500, 'GOAL_SHAPE_INVALID', 'goal content version is invalid');
   }
+  const rawResponsibleUserId = props.responsibleUserId;
+  const responsibleUserId = typeof rawResponsibleUserId === 'string' && rawResponsibleUserId.trim().length > 0
+    ? rawResponsibleUserId.trim()
+    : null;
+  const rawResponsibleVersion = props.responsibleAssignmentVersion;
+  if (rawResponsibleVersion !== undefined
+    && (typeof rawResponsibleVersion !== 'number'
+      || !Number.isInteger(rawResponsibleVersion)
+      || rawResponsibleVersion < 0)) {
+    return failure(500, 'GOAL_SHAPE_INVALID', 'goal responsible assignment version is invalid');
+  }
+  const responsibleAssignmentVersion = rawResponsibleVersion === undefined ? 0 : rawResponsibleVersion;
   return {
     ok: true,
     goal: {
@@ -292,44 +314,58 @@ function loadGoal(
       orgId: String(props.orgId),
       ownerDeptId: String(props.ownerDeptId),
       goalContentVersion,
+      responsibleUserId,
+      responsibleAssignmentVersion,
     },
   };
 }
 
-function departmentAllowed(actor: AuthorizedActor, goal: LoadedGoal): boolean {
-  const department = actor.record.department;
-  return typeof department === 'string'
-    && department.trim().length > 0
-    && department === goal.ownerDeptId;
+function storedResponsibleVersion(stored: StoredAcceptedBy): number | null {
+  const raw = stored.responsibleAssignmentVersion;
+  return typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 ? raw : null;
+}
+
+/** 公开 acceptedBy 仅四字段（内部 responsibleAssignmentVersion 绝不出现在响应里）。 */
+function publicAcceptedBy(stored: StoredAcceptedBy): ManagerAcceptanceAcceptedBy {
+  return {
+    type: stored.type,
+    subjectId: stored.subjectId,
+    displayName: stored.displayName,
+    role: stored.role,
+  };
 }
 
 function deriveStatus(
   row: AcceptanceRow,
   supersededIds: ReadonlySet<string>,
-  currentGoalContentVersion: string,
+  goal: LoadedGoal,
+  stored: StoredAcceptedBy,
 ): ManagerAcceptanceStatus {
   if (supersededIds.has(row.acceptance_id)) return 'superseded';
-  if (row.goal_content_version !== currentGoalContentVersion) return 'outdated';
+  if (row.goal_content_version !== goal.goalContentVersion) return 'outdated';
+  if (goal.responsibleUserId === null || stored.subjectId !== goal.responsibleUserId) return 'outdated';
+  const storedVersion = storedResponsibleVersion(stored);
+  if (storedVersion === null || storedVersion !== goal.responsibleAssignmentVersion) return 'outdated';
   return 'active';
 }
 
 function toAcceptance(
   row: AcceptanceRow,
   supersededIds: ReadonlySet<string>,
-  currentGoalContentVersion: string,
+  goal: LoadedGoal,
 ): ManagerAcceptance {
-  const acceptedBy = JSON.parse(row.accepted_by_json) as ManagerAcceptanceAcceptedBy;
+  const stored = JSON.parse(row.accepted_by_json) as StoredAcceptedBy;
   const scope = JSON.parse(row.scope_json) as ManagerAcceptanceScope;
   const acceptance: ManagerAcceptance = {
     acceptanceId: row.acceptance_id,
     orgId: row.org_id,
     goalId: row.goal_id,
     goalContentVersion: row.goal_content_version,
-    acceptedBy,
+    acceptedBy: publicAcceptedBy(stored),
     acceptedAt: row.accepted_at,
     declaration: row.declaration,
     scope,
-    status: deriveStatus(row, supersededIds, currentGoalContentVersion),
+    status: deriveStatus(row, supersededIds, goal, stored),
     createdAt: row.created_at,
     source: MANAGER_ACCEPTANCE_SOURCE,
   };
@@ -415,7 +451,7 @@ export function createManagerAcceptanceService(deps: ManagerAcceptanceDeps): Man
     body: unknown;
     idempotencyKey: unknown;
   }): ManagerAcceptanceResult<ManagerAcceptance> {
-    const authorized = authorizeActor(deps, input.actor, true);
+    const authorized = authorizeActor(deps, input.actor);
     if (!authorized.ok) return authorized;
     const actor = authorized.actor;
 
@@ -433,16 +469,18 @@ export function createManagerAcceptanceService(deps: ManagerAcceptanceDeps): Man
     const goalLoaded = loadGoal(deps, actor.orgId, input.goalId);
     if (!goalLoaded.ok) return goalLoaded;
     const goal = goalLoaded.goal;
-    if (!departmentAllowed(actor, goal)) {
-      return failure(403, 'ROLE_NOT_ALLOWED', 'only a same-department manager may perform this action');
+    // 唯一创建授权：当前 Goal.responsibleUserId === 验签 actor.subjectId（role/department 不是 gate）。
+    if (goal.responsibleUserId === null || goal.responsibleUserId !== actor.subjectId) {
+      return failure(403, 'ROLE_NOT_ALLOWED', 'only the current goal responsible user may perform this action');
     }
 
     const nowIso = new Date(now()).toISOString();
-    const acceptedBy: ManagerAcceptanceAcceptedBy = {
+    const acceptedBy: StoredAcceptedBy = {
       type: 'human',
       subjectId: actor.subjectId,
       displayName: actor.record.displayName || actor.record.email || actor.record.userId,
       role: actor.record.role,
+      responsibleAssignmentVersion: goal.responsibleAssignmentVersion,
     };
 
     let outcome: CreateTxOutcome;
@@ -460,10 +498,17 @@ export function createManagerAcceptanceService(deps: ManagerAcceptanceDeps): Man
             return { kind: 'failure', failure: failure(500, 'ACCEPTANCE_WRITE_FAILED',
               'manager acceptance write failed') };
           }
+          const replayStored = JSON.parse(replayRow.accepted_by_json) as StoredAcceptedBy;
+          if (replayStored.subjectId !== actor.subjectId
+            || storedResponsibleVersion(replayStored) !== goal.responsibleAssignmentVersion) {
+            // 换负责人（或负责人版本已变）后复用旧 key 不得返回旧接受。
+            return { kind: 'failure', failure: failure(409, 'IDEMPOTENCY_CONFLICT',
+              'the idempotency key was already used by a different responsible assignment') };
+          }
           const replayRows = listAcceptanceRows(deps.db, actor.orgId, input.goalId);
           return {
             kind: 'replay',
-            acceptance: toAcceptance(replayRow, supersededIdSet(replayRows), goal.goalContentVersion),
+            acceptance: toAcceptance(replayRow, supersededIdSet(replayRows), goal),
           };
         }
 
@@ -474,7 +519,7 @@ export function createManagerAcceptanceService(deps: ManagerAcceptanceDeps): Man
 
         const rows = listAcceptanceRows(deps.db, actor.orgId, input.goalId);
         const superseded = supersededIdSet(rows);
-        const views = rows.map(row => toAcceptance(row, superseded, goal.goalContentVersion));
+        const views = rows.map(row => toAcceptance(row, superseded, goal));
         const active = views.filter(view => view.status === 'active');
         if (active.length > 1) {
           log.error({ count: active.length, goalId: input.goalId }, 'active ManagerAcceptance 不变量被破坏');
@@ -541,7 +586,7 @@ export function createManagerAcceptanceService(deps: ManagerAcceptanceDeps): Man
           throw new Error('inserted acceptance cannot be read back');
         }
         const allRows = listAcceptanceRows(deps.db, actor.orgId, input.goalId);
-        const acceptance = toAcceptance(createdRow, supersededIdSet(allRows), goal.goalContentVersion);
+        const acceptance = toAcceptance(createdRow, supersededIdSet(allRows), goal);
         return { kind: 'created', acceptance };
       });
       outcome = tx.immediate();
@@ -554,11 +599,17 @@ export function createManagerAcceptanceService(deps: ManagerAcceptanceDeps): Man
         if (concurrent && concurrent.body_hash === bodyHash) {
           const row = getAcceptanceRow(deps.db, actor.orgId, concurrent.acceptance_id);
           if (row) {
+            const concurrentStored = JSON.parse(row.accepted_by_json) as StoredAcceptedBy;
+            if (concurrentStored.subjectId !== actor.subjectId
+              || storedResponsibleVersion(concurrentStored) !== goal.responsibleAssignmentVersion) {
+              return failure(409, 'IDEMPOTENCY_CONFLICT',
+                'the idempotency key was already used by a different responsible assignment');
+            }
             const rows = listAcceptanceRows(deps.db, actor.orgId, input.goalId);
             return {
               ok: true,
               replayed: true,
-              data: toAcceptance(row, supersededIdSet(rows), goal.goalContentVersion),
+              data: toAcceptance(row, supersededIdSet(rows), goal),
             };
           }
         }
@@ -581,18 +632,16 @@ export function createManagerAcceptanceService(deps: ManagerAcceptanceDeps): Man
     actor: ManagerAcceptanceActorContext;
     goalId: string;
   }): ManagerAcceptanceResult<ManagerAcceptance[]> {
-    const authorized = authorizeActor(deps, input.actor, true);
+    const authorized = authorizeActor(deps, input.actor);
     if (!authorized.ok) return authorized;
     const actor = authorized.actor;
     const goalLoaded = loadGoal(deps, actor.orgId, input.goalId);
     if (!goalLoaded.ok) return goalLoaded;
-    if (!departmentAllowed(actor, goalLoaded.goal)) {
-      return failure(403, 'ROLE_NOT_ALLOWED', 'only a same-department manager may perform this action');
-    }
+    // 读取：同 org active 已认证真人即可（无 role/department/负责人 gate）。
     try {
       const rows = listAcceptanceRows(deps.db, actor.orgId, input.goalId);
       const superseded = supersededIdSet(rows);
-      const data = rows.map(row => toAcceptance(row, superseded, goalLoaded.goal.goalContentVersion));
+      const data = rows.map(row => toAcceptance(row, superseded, goalLoaded.goal));
       return { ok: true, data };
     } catch (err: unknown) {
       log.warn({ err: err instanceof Error ? err.message : String(err), goalId: input.goalId },
@@ -605,7 +654,7 @@ export function createManagerAcceptanceService(deps: ManagerAcceptanceDeps): Man
     actor: ManagerAcceptanceActorContext;
     acceptanceId: string;
   }): ManagerAcceptanceResult<ManagerAcceptance> {
-    const authorized = authorizeActor(deps, input.actor, false);
+    const authorized = authorizeActor(deps, input.actor);
     if (!authorized.ok) return authorized;
     const actor = authorized.actor;
     try {
@@ -615,13 +664,11 @@ export function createManagerAcceptanceService(deps: ManagerAcceptanceDeps): Man
       if (!goalLoaded.ok) {
         return failure(404, 'ACCEPTANCE_NOT_FOUND', 'acceptance not found');
       }
-      if (actor.record.role !== 'manager' || !departmentAllowed(actor, goalLoaded.goal)) {
-        return failure(404, 'ACCEPTANCE_NOT_FOUND', 'acceptance not found');
-      }
+      // 读取：同 org active 已认证真人即可（无 role/department/负责人 gate；跨 org 上面已 404）。
       const rows = listAcceptanceRows(deps.db, actor.orgId, row.goal_id);
       return {
         ok: true,
-        data: toAcceptance(row, supersededIdSet(rows), goalLoaded.goal.goalContentVersion),
+        data: toAcceptance(row, supersededIdSet(rows), goalLoaded.goal),
       };
     } catch (err: unknown) {
       log.warn({ err: err instanceof Error ? err.message : String(err), acceptanceId: input.acceptanceId },

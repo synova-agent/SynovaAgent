@@ -7,12 +7,13 @@
  *   · 身份由真 signJwtToken 签发；目标用户经权威 UserStore 建立/查回
  *   · 审计经真 AuditService / AuditStore 写入并查询
  *
- * 覆盖 #608 / V5 §7（A1–A5）:
- *   A1 admin PUT 合法 user → 200，props 落 responsibleUserId，其它字段未变
+ * 覆盖 #608 / V5 §7（A1–A5）与 #609 的 responsibleAssignmentVersion 回归:
+ *   A1 admin PUT 合法 user → 200，props 落 responsibleUserId + responsibleAssignmentVersion=1，其它字段未变
  *   A2 同 org 普通已认证 GET 读回；未指派 null；跨 org/不存在 404
  *   A3 manager/ga/staff/liaison/匿名 PUT 403/401 不写
  *   A4 未知/inactive/异 org target、跨 org goal、bad body 拒绝不写
- *   A5 改派另一合法 user → GET 新值；assignedTo 不变；goalContentVersion 不变
+ *   A5 改派另一合法 user → GET 新值；assignedTo 不变；goalContentVersion 不变；责任版本 +1
+ *   A5b 同值再指派 → 版本不增
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import express from 'express';
@@ -113,10 +114,11 @@ function propsOf(nodeId: string): Record<string, unknown> {
   return node.props;
 }
 
-/** 复制 props 并去掉允许变化的两项（responsibleUserId/lastModifiedAt），用于比较「其它字段不变」。 */
+/** 复制 props 并去掉允许变化的负责人字段（responsibleUserId/responsibleAssignmentVersion/lastModifiedAt），用于比较「其它字段不变」。 */
 function stableProps(props: Record<string, unknown>): Record<string, unknown> {
   const copy: Record<string, unknown> = { ...props };
   delete copy.responsibleUserId;
+  delete copy.responsibleAssignmentVersion;
   delete copy.lastModifiedAt;
   return copy;
 }
@@ -244,6 +246,7 @@ describe('A1 · admin PUT 合法 user ⇒ 持久化 responsibleUserId，其它�
   it('admin PUT 合法 user → 200；props 落稳定 userId；其它字段/assignedTo 原样；content version 不变', async () => {
     const before = propsOf(goalMainNodeId);
     expect(before.responsibleUserId).toBeUndefined();
+    expect(before.responsibleAssignmentVersion).toBeUndefined();
     expect(before.assignedTo).toBe('王负责人（显示名，不是身份）');
     const gcvBefore = goalContentVersionOf(before);
 
@@ -259,9 +262,11 @@ describe('A1 · admin PUT 合法 user ⇒ 持久化 responsibleUserId，其它�
 
     const after = propsOf(goalMainNodeId);
     expect(after.responsibleUserId).toBe(assignee1.userId);
+    // 首次实际指派（未指派 → 指派）即 +1（缺省视为 0）
+    expect(after.responsibleAssignmentVersion).toBe(1);
     expect(after.assignedTo).toBe(before.assignedTo);
     expect(after.status).toBe(before.status);
-    // 除新增 responsibleUserId 与允许变更的 lastModifiedAt 外，其它字段一个都不变
+    // 除新增 responsibleUserId / responsibleAssignmentVersion 与允许变更的 lastModifiedAt 外，其它字段一个都不变
     expect(stableProps(after)).toEqual(stableProps(before));
     // 负责人字段不进 goalContentVersionOf（本票不改哈希）
     expect(goalContentVersionOf(after)).toBe(gcvBefore);
@@ -303,6 +308,7 @@ describe('A1 · admin PUT 合法 user ⇒ 持久化 responsibleUserId，其它�
 describe('A5 · admin 改派另一合法 user ⇒ GET 新值，assignedTo 不变', () => {
   it('第二次 PUT 合法 user → 200；GET 新值；assignedTo 与内容版本仍不变', async () => {
     const before = propsOf(goalMainNodeId);
+    expect(before.responsibleAssignmentVersion).toBe(1);
     const gcvBefore = goalContentVersionOf(before);
 
     const res = await call('PUT', responsiblePath(goalMainId), {
@@ -317,6 +323,7 @@ describe('A5 · admin 改派另一合法 user ⇒ GET 新值，assignedTo 不变
 
     const after = propsOf(goalMainNodeId);
     expect(after.responsibleUserId).toBe(assignee2.userId);
+    expect(after.responsibleAssignmentVersion).toBe(2);
     expect(after.assignedTo).toBe(before.assignedTo);
     expect(stableProps(after)).toEqual(stableProps(before));
     expect(goalContentVersionOf(after)).toBe(gcvBefore);
@@ -332,6 +339,32 @@ describe('A5 · admin 改派另一合法 user ⇒ GET 新值，assignedTo 不变
     if (reassign) {
       expect(JSON.parse(reassign.oldValue ?? '{}')).toEqual({ responsibleUserId: assignee1.userId });
     }
+  });
+});
+
+describe('A5b · 同值再指派不改 responsibleAssignmentVersion（#609）', () => {
+  it('同值 PUT → 200；版本仍 2 不增；responsibleUserId 不变；assignedTo/content version 不变', async () => {
+    const before = propsOf(goalMainNodeId);
+    expect(before.responsibleUserId).toBe(assignee2.userId);
+    expect(before.responsibleAssignmentVersion).toBe(2);
+    const gcvBefore = goalContentVersionOf(before);
+
+    const res = await call('PUT', responsiblePath(goalMainId), {
+      token: adminA.token,
+      body: { responsibleUserId: assignee2.userId },
+    });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      ok: true,
+      data: { goalId: goalMainId, responsibleUserId: assignee2.userId },
+    });
+
+    const after = propsOf(goalMainNodeId);
+    expect(after.responsibleUserId).toBe(assignee2.userId);
+    expect(after.responsibleAssignmentVersion).toBe(2);
+    expect(after.assignedTo).toBe(before.assignedTo);
+    expect(goalContentVersionOf(after)).toBe(gcvBefore);
+    expect(stableProps(after)).toEqual(stableProps(before));
   });
 });
 

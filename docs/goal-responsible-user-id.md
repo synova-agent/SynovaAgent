@@ -14,8 +14,10 @@
 保存验签用户稳定 `sub/userId`，仅组织管理员可明确指派/变更，旧 `Goal.assignedTo` 继续只做显示。
 
 此前 `Goal.assignedTo` 只是可选显示字符串（如「张三」「王负责人」），不能作为授权身份。
-`ManagerAcceptance` 当前仍按 `record.role==='manager'` 且 `department===goal.ownerDeptId` 授权；
-**本票不改该旧授权/表/路由**，只做下一步「负责人接受」的字段与管理员指派前置。
+#608 当时 `ManagerAcceptance` 仍按 `record.role==='manager'` 且
+`department===goal.ownerDeptId` 授权；**#609 已把它切换为只认当前
+`Goal.responsibleUserId`**，并新增 `responsibleAssignmentVersion`（见
+`docs/responsible-acceptance-implementation-1a.md`）。
 
 ## 字段
 
@@ -29,7 +31,9 @@ responsibleUserId?: string;
 - 缺省（`undefined`）视为未指派；API 读回统一返回 `null`。
 - `assignedTo` 语义不变：仅显示，不参与任何身份/授权判定。
 - 本票不通过提案/普通创建自动赋值：`responsibleUserId` 只能经下方管理员 API 写入。
-- 新字段**不进入** `goalContentVersionOf`（该哈希内容字段不变；后续负责人接受授权票再处理负责人变更失效）。
+- 新字段**不进入** `goalContentVersionOf`（该哈希内容字段不变）。
+- #609 新增 `responsibleAssignmentVersion?: number`：每次实际改负责人 +1（同值不变；缺省=0），
+  随 ManagerAcceptance 保存在 `accepted_by_json` 内部字段，使旧接受在负责人变更后永久 `outdated`。
 
 ## API 契约
 
@@ -93,14 +97,15 @@ responsibleUserId?: string;
   admin-only 读取 `req.rbac.role`（在 `requireOrgId` 的 `authenticated===true` 之后），
   UserStore 校验，审计；复用既有 `denyRbac`/`readGraphStore`/`workspaceAuditStore`。
 - `tests/routes/goal-responsible-id.test.ts`：真实 express + JWT + RBAC + SqliteGraphStore + UserStore
-  + AuditService 的 A1–A5 行为测试（34 条）。
+  + AuditService 的 A1–A5 行为测试（+ #609 的 responsibleAssignmentVersion 断言）。
 
 ## 边界与未做（如实）
 
-- **旧 ManagerAcceptance 授权不变**：仍是同部门 manager；负责人授权替换是后续票，本票不宣
-  「负责人接受」已实现。
-- 未改 `goalContentVersionOf`（`responsibleUserId` 不在其哈希字段里）、未改 ManagerAcceptance
-  service/routes/表/旧验收、未改其它 SF/JWT/RBAC/DB/COS/合同/CI/vitest config。
+- #608 当时未改 ManagerAcceptance 授权（同部门 manager）；**#609 已切换**为只认当前
+  `responsibleUserId`，并新增 `responsibleAssignmentVersion` 永久失效 —— 旧 manager/
+  department gate 已移除（`docs/responsible-acceptance-implementation-1a.md`）。
+- 未改 `goalContentVersionOf`（`responsibleUserId` / `responsibleAssignmentVersion`
+  不在其哈希字段里）、未改其它 SF/JWT/RBAC/DB/COS/合同/CI/vitest config。
 - 不接真实客户数据、不部署生产、不改 UI。
-- `responsibleUserId` 当前**只是稳定身份字段**，不参与授权判定；只有管理员 API 可写。
-- 未做 clear（空/缺失 400），未做负责人变更失效；后续票处理。
+- `responsibleUserId` 只有管理员 API 可写；缺省 = 未指派 → 任何人不可接受。
+- 未做 clear（空/缺失 400）；负责人变更失效由 #609 的版本字段承担。
