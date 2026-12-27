@@ -4,6 +4,10 @@
  * DEV_MODE=true 不再默认自动 admin；无凭据 dev-admin 只在
  * DEV_MODE=true + SYNOVA_ALLOW_DEV_ADMIN=true + 无可用 JWT_SECRET 时保留。
  *
+ * V5-AMENDMENT-1：不改受信核心输入 vitest.config.ts；helper 仅在
+ * NODE_ENV==='test' 且 VITEST==='true' 时保留 test-only 旧行为兼容例外。
+ * 本文件用 withEnv 默认清除 NODE_ENV/VITEST 来模拟无 opt-in 的生产环境。
+ *
  * 铁律 12: 真实 jwtAuthMiddleware + mock req/res（不 mock 被测中间件）。
  * 铁律 38: 零 as any / as never。
  * 铁律 48: 每组用例均有真 expect() 断言；正常 / 拒绝 / 边界各覆盖。
@@ -50,6 +54,8 @@ const ORIGINAL_ENV = {
   DEV_MODE: process.env.DEV_MODE,
   SYNOVA_ALLOW_DEV_ADMIN: process.env.SYNOVA_ALLOW_DEV_ADMIN,
   SYNOVA_ORG_ID: process.env.SYNOVA_ORG_ID,
+  NODE_ENV: process.env.NODE_ENV,
+  VITEST: process.env.VITEST,
 };
 
 type EnvKey = keyof typeof ORIGINAL_ENV;
@@ -84,6 +90,8 @@ afterEach(() => {
   clearRevokedTokens();
   expect(process.env.SYNOVA_ALLOW_DEV_ADMIN).toBe(ORIGINAL_ENV.SYNOVA_ALLOW_DEV_ADMIN);
   expect(process.env.DEV_MODE).toBe(ORIGINAL_ENV.DEV_MODE);
+  expect(process.env.NODE_ENV).toBe(ORIGINAL_ENV.NODE_ENV);
+  expect(process.env.VITEST).toBe(ORIGINAL_ENV.VITEST);
 });
 
 interface MockAuthRequest {
@@ -141,7 +149,9 @@ function codesSince(mark: number): string[] {
 // ════════════════════════════════════════════════════════════════
 
 describe('SF-04 A1 — 无显式 opt-in 时 DEV_MODE 不再自动 admin', () => {
-  it('A1a: DEV_MODE=true + 无 JWT_SECRET + 无 opt-in → 401，不 next，不注入 admin，无 grant 记录', async () => {
+  // withEnv 对未列字段一律 delete：A1/A3/A4 用例默认 NODE_ENV/VITEST 也不在，
+  // 即绕过 Vitest test-only 兼容例外，模拟真实生产环境（无 runner flags）。
+  it('A1a: DEV_MODE=true + 无 JWT_SECRET + 无 opt-in（已清 runner flags）→ 401，不 next，不注入 admin，无 grant 记录', async () => {
     await withEnv({ DEV_MODE: 'true', SYNOVA_ORG_ID: 'org-a' }, async () => {
       const mark = logCapture.calls.length;
       const req = makeReq();
@@ -198,6 +208,26 @@ describe('SF-04 A1 — 无显式 opt-in 时 DEV_MODE 不再自动 admin', () => 
     expect(isDevAdminOptIn({ DEV_MODE: 'true', SYNOVA_ALLOW_DEV_ADMIN: 'TRUE' })).toBe(false);
     expect(isDevAdminOptIn({ DEV_MODE: 'true', SYNOVA_ALLOW_DEV_ADMIN: 'true' })).toBe(true);
   });
+
+  it.each([
+    ['NODE_ENV=test 单独', { NODE_ENV: 'test' }],
+    ['VITEST=true 单独', { VITEST: 'true' }],
+    ['NODE_ENV=production + VITEST=true', { NODE_ENV: 'production', VITEST: 'true' }],
+    ['NODE_ENV=test + VITEST=false', { NODE_ENV: 'test', VITEST: 'false' }],
+  ])('A1e: test-only 例外需 NODE_ENV=test 且 VITEST=true 同时成立（%s）→ 401', async (_label, flags) => {
+    await withEnv({ DEV_MODE: 'true', ...flags }, async () => {
+      const mark = logCapture.calls.length;
+      const req = makeReq();
+      const res = makeRes();
+
+      const nextCalled = await invoke(req, res);
+
+      expect(nextCalled).toBe(false);
+      expect(res.statusCode).toBe(401);
+      expect(req.auth).toBeUndefined();
+      expect(codesSince(mark)).not.toContain('AUTH_DEV_MODE_GRANT');
+    });
+  });
 });
 
 // ════════════════════════════════════════════════════════════════
@@ -243,6 +273,24 @@ describe('SF-04 A2 — 显式 opt-in + DEV_MODE + 无 JWT_SECRET 保留 dev-admi
       },
     );
   });
+
+  it('A2c: V5-AMENDMENT-1 test-only 兼容例外（NODE_ENV=test + VITEST=true，无 opt-in）→ 原 dev-admin 行为', async () => {
+    await withEnv(
+      { DEV_MODE: 'true', SYNOVA_ORG_ID: 'org-dev', NODE_ENV: 'test', VITEST: 'true' },
+      async () => {
+        const mark = logCapture.calls.length;
+        const req = makeReq();
+        const res = makeRes();
+
+        const nextCalled = await invoke(req, res);
+
+        expect(nextCalled).toBe(true);
+        expect(req.auth?.sub).toBe('dev-admin');
+        expect(req.auth?.role).toBe('admin');
+        expect(codesSince(mark)).toContain('AUTH_DEV_MODE_GRANT');
+      },
+    );
+  });
 });
 
 // ════════════════════════════════════════════════════════════════
@@ -276,6 +324,24 @@ describe('SF-04 A3 — opt-in 不能单独绕过认证', () => {
       expect(res.statusCode).toBe(401);
       expect(req.auth).toBeUndefined();
     });
+  });
+
+  it('A3c: DEV_MODE=false + test-only runner flags → 仍 401（例外也需 DEV_MODE=true）', async () => {
+    await withEnv(
+      { DEV_MODE: 'false', NODE_ENV: 'test', VITEST: 'true' },
+      async () => {
+        const mark = logCapture.calls.length;
+        const req = makeReq();
+        const res = makeRes();
+
+        const nextCalled = await invoke(req, res);
+
+        expect(nextCalled).toBe(false);
+        expect(res.statusCode).toBe(401);
+        expect(req.auth).toBeUndefined();
+        expect(codesSince(mark)).not.toContain('AUTH_DEV_MODE_GRANT');
+      },
+    );
   });
 });
 
@@ -405,15 +471,24 @@ describe('SF-04 A4 — 有效 JWT / 白名单路径保持', () => {
 });
 
 // ════════════════════════════════════════════════════════════════
-// A5 — 测试环境 opt-in 与文档 / 生产默认值守卫
+// A5 — test-only 兼容例外 / docs / 无生产默认
 // ════════════════════════════════════════════════════════════════
 
-describe('SF-04 A5 — vitest env / docs / 无生产默认', () => {
+describe('SF-04 A5 — test-only 例外 / docs / 无生产默认', () => {
   const repoRoot = path.resolve(__dirname, '../..');
 
-  it('vitest.config.ts 的 test.env 含 SYNOVA_ALLOW_DEV_ADMIN=true（与既有 DEV_MODE 同层）', () => {
+  it('V5-AMENDMENT-1: vitest.config.ts 未被修改（无 SYNOVA_ALLOW_DEV_ADMIN 注入）', () => {
     const config = readFileSync(path.join(repoRoot, 'vitest.config.ts'), 'utf8');
-    expect(config).toMatch(/DEV_MODE:\s*'true',\s*SYNOVA_ALLOW_DEV_ADMIN:\s*'true'/);
+    expect(config).not.toContain('SYNOVA_ALLOW_DEV_ADMIN');
+  });
+
+  it('test-only runner 兼容例外要求 DEV_MODE=true 且 NODE_ENV=test 且 VITEST=true', () => {
+    expect(isDevAdminOptIn({ DEV_MODE: 'true', NODE_ENV: 'test', VITEST: 'true' })).toBe(true);
+    expect(isDevAdminOptIn({ DEV_MODE: 'true', NODE_ENV: 'test' })).toBe(false);
+    expect(isDevAdminOptIn({ DEV_MODE: 'true', VITEST: 'true' })).toBe(false);
+    expect(isDevAdminOptIn({ DEV_MODE: 'true', NODE_ENV: 'production', VITEST: 'true' })).toBe(false);
+    expect(isDevAdminOptIn({ DEV_MODE: 'true', NODE_ENV: 'test', VITEST: 'false' })).toBe(false);
+    expect(isDevAdminOptIn({ DEV_MODE: 'false', NODE_ENV: 'test', VITEST: 'true' })).toBe(false);
   });
 
   it('生产源码无 SYNOVA_ALLOW_DEV_ADMIN 默认 true（缺省为未开启）', () => {
@@ -423,14 +498,18 @@ describe('SF-04 A5 — vitest env / docs / 无生产默认', () => {
     expect(isDevAdminOptIn({})).toBe(false);
   });
 
-  it('README 与 docs 说明双开关、仅本地开发和其他 SF 仍 OPEN', () => {
+  it('README 与 docs 说明双开关、test-only 例外、仅本地开发和其他 SF 仍 OPEN', () => {
     const readme = readFileSync(path.join(repoRoot, 'README.md'), 'utf8');
     expect(readme).toContain('SYNOVA_ALLOW_DEV_ADMIN');
     expect(readme).toContain('JWT_SECRET');
+    expect(readme).toContain('VITEST');
 
     const doc = readFileSync(path.join(repoRoot, 'docs/sf04-dev-admin-hardening.md'), 'utf8');
     expect(doc).toContain('SF-04');
     expect(doc).toContain('SYNOVA_ALLOW_DEV_ADMIN');
+    expect(doc).toContain('V5-AMENDMENT-1');
+    expect(doc).toContain('NODE_ENV');
+    expect(doc).toContain('VITEST');
     expect(doc).toContain('本地开发');
     expect(doc).toContain('仍 OPEN');
   });

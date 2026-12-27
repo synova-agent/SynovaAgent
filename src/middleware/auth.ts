@@ -6,7 +6,8 @@
  *
  * 设计原则:
  * - JWT_SECRET 缺失时默认 fail-closed（401）；只有显式 `DEV_MODE=true` 且
- *   `SYNOVA_ALLOW_DEV_ADMIN=true` 的本机开发 opt-in 才保留旧 dev-admin 放行（SF-04）
+ *   `SYNOVA_ALLOW_DEV_ADMIN=true` 的本机开发 opt-in（或 V5-AMENDMENT-1 的 Vitest
+ *   test-only 兼容例外）才保留旧 dev-admin 放行（SF-04）
  * - 撤销 token 通过 in-memory Set 追踪（v2 迁移到 SQLite 持久化）
  * - whitelist 路径跳过认证（本文件 isWhitelisted() 是唯一白名单源——server.ts 无第二份，
  *   D595 修正此注释：原文"同 server.ts 白名单"已过期失真）
@@ -75,14 +76,19 @@ export interface AuthRequestContext {
 // ════════════════════════════════════════════════════════════════
 
 /**
- * SF-04：本地开发 dev-admin 的显式 opt-in 判定 —— 唯一 gate（各调用点共用）。
+ * SF-04：本地开发 dev-admin opt-in 的判定 —— 唯一 gate（各调用点共用）。
  *
- * 必须**同时**满足 `DEV_MODE === 'true'` 与 `SYNOVA_ALLOW_DEV_ADMIN === 'true'`
- * （严格字符串；缺省 / `'1'` / `'false'` 等其它值都视为未开启）。
- * 仅用于本机开发；生产不得设置。
+ * - 显式 opt-in：`DEV_MODE === 'true'` 且 `SYNOVA_ALLOW_DEV_ADMIN === 'true'`
+ *   （严格字符串；缺省 / `'1'` / `'false'` 等其它值都视为未开启）。
+ * - V5-AMENDMENT-1 的 test-only 兼容例外：`DEV_MODE === 'true'` 且同时
+ *   `NODE_ENV === 'test'` 与 `VITEST === 'true'`（仅 Vitest 运行器；不改受信核心输入
+ *   `vitest.config.ts`；生产不设 VITEST 也不是 NODE_ENV=test，因此不是生产默认）。
+ * 仅用于本机开发/测试；生产不得设置 opt-in。
  */
 export function isDevAdminOptIn(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env.DEV_MODE === 'true' && env.SYNOVA_ALLOW_DEV_ADMIN === 'true';
+  if (env.DEV_MODE !== 'true') return false;
+  if (env.SYNOVA_ALLOW_DEV_ADMIN === 'true') return true;
+  return env.NODE_ENV === 'test' && env.VITEST === 'true';
 }
 
 /**
@@ -93,7 +99,7 @@ export function isDevAdminOptIn(env: NodeJS.ProcessEnv = process.env): boolean {
 function getSecret(): string | null {
   const secret = process.env.JWT_SECRET;
   if (secret && secret.length >= 16) return secret;
-  // 显式本地开发 opt-in：允许没有 JWT_SECRET 的旧 dev-admin 路径
+  // 显式本地开发 opt-in / Vitest test-only 兼容例外：允许没有 JWT_SECRET 的旧 dev-admin 路径
   if (isDevAdminOptIn()) return null;
   if (!secret) {
     log.error('JWT_SECRET not set! Authentication will fail closed. Set JWT_SECRET for production.');
@@ -798,7 +804,7 @@ export async function jwtAuthMiddleware(req: Request, res: Response, next: NextF
       }
       log.warn(
         { code: 'AUTH_DEV_MODE_GRANT', reason: 'jwt_secret_not_configured' },
-        '安全判据: 本地开发 opt-in 放行（DEV_MODE=true 且 SYNOVA_ALLOW_DEV_ADMIN=true 且无 JWT_SECRET）—— 非生产路径；生产须 DEV_MODE=false 并配置 JWT_SECRET',
+        '安全判据: 本地开发/测试 opt-in 放行（DEV_MODE=true 且无 JWT_SECRET；显式 SYNOVA_ALLOW_DEV_ADMIN 或 test-only 运行器例外）—— 非生产路径；生产须 DEV_MODE=false 并配置 JWT_SECRET',
       );
       (req as Request & { auth?: JwtPayload }).auth = {
         sub: 'dev-admin',

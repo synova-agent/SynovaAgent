@@ -37,6 +37,8 @@ DEV_MODE=true SYNOVA_ALLOW_DEV_ADMIN=true LLM_API_KEY=sk-your-key npx tsx src/in
 > `SYNOVA_ALLOW_DEV_ADMIN=true` 仅用于**本机开发/测试**。只有它与 `DEV_MODE=true` 且
 > 未设 `JWT_SECRET` 同时成立时，才保留旧的 dev-admin 无凭据放行；仅 `DEV_MODE=true`
 > 不再自动 admin。生产不得设置该 opt-in，必须配置 `JWT_SECRET`。
+> 另有仅 Vitest 运行器的 test-only 兼容例外（`NODE_ENV=test` 且 `VITEST=true`，仍须
+> `DEV_MODE=true` 且未设 `JWT_SECRET`）；它不是生产默认，生产环境不要设置这两个测试标记。
 
 ## 配置
 
@@ -140,7 +142,9 @@ GET  /api/sessions                   → 会话列表
 无凭据自动 admin 只在 `DEV_MODE=true` **且** `SYNOVA_ALLOW_DEV_ADMIN=true` **且** 未设
 `JWT_SECRET` 时保留（`sub=dev-admin`, `role=admin`），仅供**本机开发/测试**，生产不得设置。
 仅设 `DEV_MODE` 时非白名单请求无有效 Bearer 仍 401；有效 `JWT_SECRET` 的验签路径、
-白名单可达性与跨 org 判定不变。这是 SF-04 一项门禁，**不等于生产/公网安全**；
+白名单可达性与跨 org 判定不变。另有仅 Vitest 运行器的 test-only 兼容例外
+（`NODE_ENV=test` **且** `VITEST=true`，仍须 `DEV_MODE=true` 且未设 `JWT_SECRET`；
+不是生产默认）。这是 SF-04 一项门禁，**不等于生产/公网安全**；
 其它 SF 门仍 OPEN。详见 [`docs/sf04-dev-admin-hardening.md`](docs/sf04-dev-admin-hardening.md)。
 
 **SF-05 主密钥（最小硬化）**：非开发模式必须显式配置 `CREDENTIAL_MASTER_KEY`（trim 后 ≥32 字符，
