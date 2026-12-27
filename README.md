@@ -203,11 +203,14 @@ npm run mcp        # 等价 npx tsx src/mcp/index.ts
 写工具（4 个）：`sentinel_run`、`sentinel_run_all`（触发哨兵+工单闭环）、
 `diagnose_organization`（触发 LLM 花费）、`ingest_document`（写本体）。
 
-> ⚠️ **SF-02 后续缺口**：`ingest_document` 的 HTTP 桥
-> （`POST /api/ontology/ingest`）当前**不带** Authorization；该路径已移出白名单 ⇒
-> `DEV_MODE=false` 的生产姿态下此 MCP 写工具会收到 401。本票按写集只收 auth gate，
-> 不改 MCP 调用方/白名单；给 MCP 桥加认证需另票。其余 MCP HTTP 读桥
-> （`query_ontology` / `knowledge_ask`）仍在只读白名单。
+> **MCP `ingest_document` 显式 JWT 认证**（#604，SF-02 follow-up）：该 HTTP 桥
+> （`POST /api/ontology/ingest`）从进程环境变量 `SYNOVA_MCP_JWT` 读取有效用户 JWT，
+> 在原有 `Content-Type` 之上加 `Authorization: Bearer <token>`（URL/method/body 不变）。
+> 未设置/空白/非法（含控制字符/换行、超长、非三段 JWT）→ 返回结构化
+> `{"ok":false,"code":"MCP_AUTH_REQUIRED",...}` 且**不调用 fetch**；无默认 token、
+> 不静默降级。JWT 的 org 须与 `args.orgId` 一致，过期/无效仍由服务端 401/403。
+> 只作用于 `ingest_document`；其它 MCP HTTP 读桥（`query_ontology` / `knowledge_ask`）
+> 仍走只读白名单。配置与边界见 [`docs/mcp-ingest-auth.md`](docs/mcp-ingest-auth.md)。
 
 **客户端接入配置（mcpServers 片段，复制后改 cwd 为本仓库检出路径即可用）**：
 
@@ -224,6 +227,9 @@ npm run mcp        # 等价 npx tsx src/mcp/index.ts
 }
 ```
 
+写工具 `ingest_document` 需在 `env` 中额外设置 `SYNOVA_MCP_JWT` 为有效用户 JWT
+（占位 `<valid-user-JWT>`，无默认值；见 [`docs/mcp-ingest-auth.md`](docs/mcp-ingest-auth.md)）。
+
 **12 工具清单**：
 
 | 工具 | 权限 | 说明 |
@@ -239,7 +245,7 @@ npm run mcp        # 等价 npx tsx src/mcp/index.ts
 | sentinel_run | write | 运行指定哨兵（单哨兵语义 + 工单闭环） |
 | sentinel_run_all | write | 运行全量哨兵 |
 | diagnose_organization | write | 六阶段组织诊断（LLM 花费） |
-| ingest_document | write | 文档录入本体（HTTP 桥） |
+| ingest_document | write | 文档录入本体（HTTP 桥，需 `SYNOVA_MCP_JWT`） |
 
 ### CLI 对话
 ```bash
