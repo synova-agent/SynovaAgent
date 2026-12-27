@@ -21,7 +21,11 @@ import type { LLMProvider, ProviderConfig } from './types';
 
 export type ProviderType = 'deepseek' | 'qwen' | 'glm' | 'kimi' | 'yi' | 'minimax' | 'step' | 'ernie' | 'openai' | 'gateway';
 
-const PROVIDER_DEFAULTS: Record<ProviderType, { baseUrl: string; model: string }> = {
+/**
+ * 单一真源：每个 provider 的默认 baseUrl / model。
+ * 导出给 src/security/llm-base-url-policy.ts（SF-01 #606）做 origin 比对；不要在别处再抄一份。
+ */
+export const PROVIDER_DEFAULTS: Record<ProviderType, { baseUrl: string; model: string }> = {
   deepseek: { baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-v4-flash' },
   qwen:    { baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus' },
   glm:     { baseUrl: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4-plus' },
@@ -49,6 +53,16 @@ const PROVIDER_LABELS: Record<ProviderType, string> = {
 
 export function listProviderTypes(): Array<{ type: ProviderType; label: string }> {
   return Object.entries(PROVIDER_LABELS).map(([type, label]) => ({ type: type as ProviderType, label }));
+}
+
+/** provider 枚举 type guard — 与 PROVIDER_DEFAULTS 同源（不用第二份列表）。 */
+export function isProviderType(value: string): value is ProviderType {
+  return Object.prototype.hasOwnProperty.call(PROVIDER_DEFAULTS, value);
+}
+
+/** provider 默认 baseUrl 的单一查询入口（单一源 = PROVIDER_DEFAULTS）。 */
+export function defaultBaseUrlForProvider(type: ProviderType): string {
+  return PROVIDER_DEFAULTS[type].baseUrl;
 }
 
 export function createProvider(type: ProviderType, config: ProviderConfig): LLMProvider {

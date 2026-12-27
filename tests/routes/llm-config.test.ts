@@ -40,6 +40,7 @@ beforeAll(async () => {
   savedEnv.DEV_MODE = process.env.DEV_MODE;
   savedEnv.LLM_API_KEY = process.env.LLM_API_KEY;
   savedEnv.SYNOVA_LLM_TEST_TIMEOUT_MS = process.env.SYNOVA_LLM_TEST_TIMEOUT_MS;
+  savedEnv.SYNOVA_LLM_ALLOWED_BASE_URLS = process.env.SYNOVA_LLM_ALLOWED_BASE_URLS;
 
   process.env.DEV_MODE = 'true';
   process.env.PORT = '0';
@@ -88,6 +89,9 @@ beforeAll(async () => {
   await new Promise<void>((resolve) => resetUpstream.listen(0, '127.0.0.1', resolve));
   resetUpstreamPort = (resetUpstream.address() as AddressInfo).port;
 
+  // SF-01 #606：只为本轮本地 mock upstream（动态端口）显式设置 allowlist，不设全局默认。
+  process.env.SYNOVA_LLM_ALLOWED_BASE_URLS = `${UPSTREAM_BASE},http://127.0.0.1:${resetUpstreamPort}`;
+
   server = await createServer();
   const addr = server.address();
   const port = typeof addr === 'object' && addr ? addr.port : 3098;
@@ -104,6 +108,8 @@ afterAll(async () => {
   if (savedEnv.DEV_MODE !== undefined) process.env.DEV_MODE = savedEnv.DEV_MODE;
   if (savedEnv.LLM_API_KEY !== undefined) process.env.LLM_API_KEY = savedEnv.LLM_API_KEY;
   if (savedEnv.SYNOVA_LLM_TEST_TIMEOUT_MS !== undefined) process.env.SYNOVA_LLM_TEST_TIMEOUT_MS = savedEnv.SYNOVA_LLM_TEST_TIMEOUT_MS;
+  if (savedEnv.SYNOVA_LLM_ALLOWED_BASE_URLS === undefined) delete process.env.SYNOVA_LLM_ALLOWED_BASE_URLS;
+  else process.env.SYNOVA_LLM_ALLOWED_BASE_URLS = savedEnv.SYNOVA_LLM_ALLOWED_BASE_URLS;
 });
 
 /** 重置凭证存储状态（删文件 = 空值语义，store 每次调用重读路径） */
