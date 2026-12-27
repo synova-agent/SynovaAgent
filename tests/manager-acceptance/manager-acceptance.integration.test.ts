@@ -22,6 +22,7 @@ const DECISION_KINDS = ['adjust_action', 'adjust_target', 'stop', 'observe'];
 let h: Harness;
 let managerId: string;
 let managerToken: string;
+let adminToken: string;
 let goal: GoalFixture;
 let version: string;
 
@@ -29,7 +30,18 @@ beforeEach(async () => {
   h = await createHarness();
   managerId = createUser(h, { displayName: '张经理', email: 'zhang.manager@example.test' });
   managerToken = signToken(managerId);
+  const adminId = createUser(h, { role: 'admin', displayName: '组织管理员' });
+  adminToken = signToken(adminId, ORG, 'admin');
   goal = createGoalFixture(h);
+  // #609：创建授权只认当前 Goal.responsibleUserId —— 先由同 org admin 指派给本用例的负责人。
+  const assigned = await h.call('PUT', `/api/workspace/goals/${goal.goalId}/responsible`, {
+    token: adminToken,
+    body: { responsibleUserId: managerId },
+  });
+  expect(assigned.status).toBe(200);
+  goal.props = await loadGoal(h, goal.goalId);
+  expect(goal.props.responsibleUserId).toBe(managerId);
+  expect(goal.props.responsibleAssignmentVersion).toBe(1);
   const exp = await h.call('GET', `/api/workspace/goals/${goal.goalId}/experience`, { token: managerToken });
   expect(exp.status).toBe(200);
   const data = exp.body.data as Record<string, unknown>;
@@ -184,7 +196,7 @@ describe('E2/A2 — GET by id + GET list', () => {
     expect(rows3.map(row => row.status)).toEqual(['outdated', 'superseded']);
   });
 
-  it('A2 反例: 未知 id / 跨 org / 无权者不得读回详情', async () => {
+  it('A2 读取: 未知 id / 跨 org 不泄漏；同 org active 非负责人（含别部门）可读', async () => {
     const created = await acceptOk(idemKey('e2c'));
     const missing = await getOne('mac_does_not_exist');
     expect(missing.status).toBe(404);
@@ -197,11 +209,16 @@ describe('E2/A2 — GET by id + GET list', () => {
     expect(cross.body.code).toBe('ACCEPTANCE_NOT_FOUND');
     expect(cross.text).not.toContain(String(created.acceptanceId));
 
+    // #609：读取放开到同 org active 已认证真人（无 role/department/负责人 gate）。
     const otherDept = createUser(h, { department: OTHER_DEPT, displayName: '别的部门经理' });
     const otherDeptToken = signToken(otherDept);
-    const noDept = await getOne(String(created.acceptanceId), otherDeptToken);
-    expect(noDept.status).toBe(404);
-    expect(noDept.body.code).toBe('ACCEPTANCE_NOT_FOUND');
+    const sameOrgRead = await getOne(String(created.acceptanceId), otherDeptToken);
+    expect(sameOrgRead.status).toBe(200);
+    expect(bodyOf(sameOrgRead).acceptanceId).toBe(created.acceptanceId);
+    const sameOrgList = await getList(goal.goalId, otherDeptToken);
+    expect(sameOrgList.status).toBe(200);
+    expect((sameOrgList.body.data as Array<Record<string, unknown>>).map(row => row.acceptanceId))
+      .toContain(created.acceptanceId);
 
     const listCross = await getList(goal.goalId, outsiderToken);
     expect(listCross.status).toBe(404);
@@ -274,7 +291,7 @@ describe('E5/A5 — 身份/授权 fail-closed', () => {
     expect(acceptanceCounts()).toEqual({ acceptances: 0, idempotency: 0, audits: 0 });
   });
 
-  it('staff/admin/ga/liaison 与错部门 → 403 ROLE_NOT_ALLOWED；token org 不符 → 403 ORG_NOT_ALLOWED', async () => {
+  it('非负责人 staff/admin/ga/liaison 与错部门 → 403 ROLE_NOT_ALLOWED；token org 不符 → 403 ORG_NOT_ALLOWED', async () => {
     for (const role of ['staff', 'admin', 'ga', 'liaison']) {
       const uid = createUser(h, { role, department: DEPT, displayName: `${role} user` });
       const res = await post(validBody(), idemKey(`e5-${role}`), signToken(uid, ORG, role));
@@ -321,11 +338,11 @@ describe('E5/A5 — 身份/授权 fail-closed', () => {
     expect(acceptanceCounts()).toEqual({ acceptances: 0, idempotency: 0, audits: 0 });
   });
 
-  it('JWT role claim 不是授权真源：UserStore manager 才放行（同部门 + active）', async () => {
-    // JWT 的 role 是 staff，但 UserStore 记录是 manager → 以 UserStore 为准，放行
+  it('JWT/UserStore role 不是授权真源：只认当前 Goal.responsibleUserId（active 同 org）', async () => {
+    // JWT 的 role 是 staff，但 UserStore 记录是 manager 且是当前负责人 → 只认负责人关系，放行
     const throughRecord = await post(validBody(), idemKey('e5-recordtruth'), signToken(managerId, ORG, 'staff'));
     expect(throughRecord.status).toBe(201);
-    // JWT 的 role 是 manager，但 UserStore 记录是 staff → 拒绝
+    // JWT 的 role 是 manager，但 UserStore 记录是 staff 且非负责人 → 拒绝
     const staffId = createUser(h, { role: 'staff', department: DEPT });
     const fakeManager = await post(validBody(), idemKey('e5-fakerole'), signToken(staffId, ORG, 'manager'));
     expect(fakeManager.status).toBe(403);
@@ -498,8 +515,13 @@ describe('E10/A10 — supersede / active 唯一', () => {
     expect(badPointer.status).toBe(409);
     expect(badPointer.body.code).toBe('SUPERSEDES_INVALID');
 
-    // 指向另一个 goal 的 acceptance → 无效
+    // 指向另一个 goal 的 acceptance → 无效（另一目标同样先把 manager 指为当前负责人）
     const otherGoal = createGoalFixture(h);
+    const assignOther = await h.call('PUT', `/api/workspace/goals/${otherGoal.goalId}/responsible`, {
+      token: adminToken,
+      body: { responsibleUserId: managerId },
+    });
+    expect(assignOther.status).toBe(200);
     const otherAcceptedRes = await h.call('POST', `/api/workspace/goals/${otherGoal.goalId}/acceptances`, {
       token: managerToken,
       body: validBody(goalContentVersionOf(otherGoal.props)),

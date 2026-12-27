@@ -1,8 +1,9 @@
 /**
- * ManagerAcceptance — Synova 权威的「经理接受」正式对象。
+ * ManagerAcceptance — Synova 权威的「负责人接受」正式对象（历史对象名 ManagerAcceptance 保留）。
  *
+ * #609：创建授权只认当前 Goal.responsibleUserId；负责人 / 负责人版本 / 内容版本不匹配 → outdated。
  * 独立于 GoalDecision / Goal.status / reviewAt / c5_commitment_refs；
- * 不是第 5 个 GoalDecisionKind。见 docs/manager-acceptance-m1-implementation-1a.md。
+ * 不是第 5 个 GoalDecisionKind。见 docs/responsible-acceptance-implementation-1a.md。
  */
 
 /** 已签 #590 S3 / #596：固定声明逐字值（不得 trim 或改写）。 */
@@ -16,6 +17,10 @@ export const MANAGER_ACCEPTANCE_GRAPH = 'growth';
 export const MANAGER_ACCEPTANCE_STATUSES = ['active', 'superseded', 'outdated'] as const;
 export type ManagerAcceptanceStatus = (typeof MANAGER_ACCEPTANCE_STATUSES)[number];
 
+/**
+ * 公开 acceptedBy 形状（响应里仅这四字段）。`role` 只做审计展示，不是授权门；
+ * 内部 accepted_by_json 另存 responsibleAssignmentVersion，绝不外露。
+ */
 export interface ManagerAcceptanceAcceptedBy {
   type: 'human';
   subjectId: string;
