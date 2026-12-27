@@ -77,8 +77,8 @@ describe('SchemaMigration — 幂等', () => {
 describe('SchemaMigration — v2 迁移 (D355 graph_nodes props)', () => {
   beforeEach(async () => { await loadModules(); });
 
-  it('SCHEMA_VERSION 应为 9（含 #596 manager-acceptance 迁移）', () => {
-    expect(SCHEMA_VERSION).toBe(9);
+  it('SCHEMA_VERSION 应为 10（含 #607 jwt-revocations 迁移）', () => {
+    expect(SCHEMA_VERSION).toBe(10);
   });
 
   it('旧库（props_json 无 props）reconcile 后补 props 列并回填数据', () => {

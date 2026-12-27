@@ -8,7 +8,9 @@
  * - JWT_SECRET 缺失时默认 fail-closed（401）；只有显式 `DEV_MODE=true` 且
  *   `SYNOVA_ALLOW_DEV_ADMIN=true` 的本机开发 opt-in（或 V5-AMENDMENT-1 的 Vitest
  *   test-only 兼容例外）才保留旧 dev-admin 放行（SF-04）
- * - 撤销 token 通过 in-memory Set 追踪（v2 迁移到 SQLite 持久化）
+ * - 撤销 token：in-memory Set 快速路径 + SQLite `jwt_revocations`（迁移 010 / schema 10，SF-06）
+ *   持久化；重启/新连接后已撤销且未过期 token 仍返回 `Token revoked`。DB 未 init 的单元测试
+ *   退回仅内存（log.warn 非静默）；DB 读取异常 fail-closed 401，不 500。
  * - whitelist 路径跳过认证（本文件 isWhitelisted(path, method) 是唯一白名单源——server.ts 无第二份，
  *   D595 修正此注释：原文"同 server.ts 白名单"已过期失真）
  *   SF-02（CompanyOS#603）起 sentinel 只保留 GET/HEAD 读白名单，`/api/ontology/ingest`
@@ -33,6 +35,8 @@ import type { WorkspaceRole } from './rbac';
 import { permissionsForRole, sensitivityWhitelistFromGrants, itemModelSpeaksForRole, type PermissionId } from '@synova/engine-auth';
 import { resolveRoleKnowledgeScope } from '../init/preset-loader';
 import { runWithContext, resolveContext } from '../services/request-context';
+import { getDatabase } from '../init/engine-context';
+import { JwtRevocationStore, JwtRevocationStoreError } from '../services/jwt-revocation-store';
 
 const log = createLogger('auth');
 
@@ -116,7 +120,8 @@ function getSecret(): string | null {
 
 /**
  * 获取 Token 有效期（秒）。
- * 默认 7 天。可通过 JWT_EXPIRY 环境变量覆盖。
+ * SF-06 (#607): 默认 8 小时（原 7 天）—— 被撤销 jti 已持久化到 SQLite，但未撤销 token 的
+ * 最长暴露窗仍应由短 TTL 收窄。`JWT_EXPIRY` 正整数仍显式覆盖。
  */
 function getExpiresIn(): number {
   const env = process.env.JWT_EXPIRY;
@@ -124,7 +129,7 @@ function getExpiresIn(): number {
     const parsed = parseInt(env, 10);
     if (!isNaN(parsed) && parsed > 0) return parsed;
   }
-  return 7 * 24 * 3600; // 7 天
+  return 8 * 3600; // 8 小时（SF-06）
 }
 
 /**
@@ -307,22 +312,79 @@ export function verifyJwtToken(token: string): { payload: JwtPayload | null; err
     return { payload: null, error: 'Token expired' };
   }
 
-  // 撤销检查
-  if (isTokenRevoked(payload.jti)) {
-    return { payload: null, error: 'Token revoked' };
+  // 撤销检查（内存快速路径 + SQLite 持久化；SF-06 #607）
+  // DB 读取异常 ⇒ fail-closed：返回既有 401 错误结构（不抛 500）。
+  // 具体错误已由 isTokenRevoked 以 log.error + typed code 留痕。
+  try {
+    if (isTokenRevoked(payload.jti)) {
+      return { payload: null, error: 'Token revoked' };
+    }
+  } catch {
+    return { payload: null, error: 'Token revocation check failed' };
   }
 
   return { payload };
 }
 
 // ════════════════════════════════════════════════════════════════
-// Token 撤销管理（in-memory，v2 迁移到 SQLite）
+// Token 撤销管理（内存快速路径 + SQLite 持久化）— SF-06 (#607)
 // ════════════════════════════════════════════════════════════════
 
 const revokedTokens = new Set<string>();
 
 /**
+ * 测试/嵌入注入的撤销存储：null = 强制仅内存；undefined = 默认（每调用懒取 getDatabase()）。
+ * 生产路径不设置此值。
+ */
+let revocationStoreOverride: JwtRevocationStore | null | undefined;
+
+/** 测试用：注入撤销存储（null 强制仅内存；undefined 恢复默认 getDatabase() 解析）。 */
+export function setJwtRevocationStoreForTests(store: JwtRevocationStore | null | undefined): void {
+  revocationStoreOverride = store;
+}
+
+let warnedRevocationDbUnavailable = false;
+
+/**
+ * 取本次调用可用的撤销存储。
+ * - 注入优先（测试）；
+ * - 否则懒取 getDatabase()：未 init 的单元测试环境 → null（仅内存兼容），
+ *   并**首次** log.warn（非静默；生产必须 initEngineContext）。
+ */
+function getRevocationStore(): JwtRevocationStore | null {
+  if (revocationStoreOverride !== undefined) return revocationStoreOverride;
+  try {
+    const store = new JwtRevocationStore(getDatabase());
+    warnedRevocationDbUnavailable = false;
+    return store;
+  } catch (err: unknown) {
+    if (!warnedRevocationDbUnavailable) {
+      warnedRevocationDbUnavailable = true;
+      log.warn(
+        {
+          code: 'JWT_REVOCATION_DB_UNAVAILABLE',
+          degraded: true,
+          err: err instanceof Error ? err.message : String(err),
+        },
+        'JWT 撤销持久化 DB 未就绪 — 退回仅内存撤销（仅限未 initEngineContext 的测试/嵌入；生产必须可用）',
+      );
+    }
+    return null;
+  }
+}
+
+function revocationErrorCode(err: unknown, fallback: string): string {
+  return err instanceof JwtRevocationStoreError ? err.code : fallback;
+}
+
+function revocationErrorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+/**
  * 撤销 JWT。
+ * 验签通过后：内存快速路径 + SQLite 持久化（jti/expires_at/revoked_at）双写。
+ * 持久化写入失败 ⇒ log.error + 上抛（撤销未完成，不得当成功）。
  * @param token - 完整 JWT 字符串
  * @returns true=撤销成功，false=token 无效
  */
@@ -330,24 +392,98 @@ export function revokeToken(token: string): boolean {
   const result = verifyJwtToken(token);
   if (!result.payload) return false;
 
-  revokedTokens.add(result.payload.jti);
-  log.warn({ jti: result.payload.jti, sub: result.payload.sub }, 'Token revoked');
+  const { jti, exp, sub } = result.payload;
+  const store = getRevocationStore();
+
+  if (store !== null) {
+    try {
+      store.revoke(jti, exp, new Date().toISOString());
+    } catch (err: unknown) {
+      log.error(
+        {
+          code: revocationErrorCode(err, 'JWT_REVOCATION_WRITE_FAILED'),
+          phase: 'revokeToken',
+          retryable: false,
+          jti,
+          err: revocationErrorMessage(err),
+        },
+        'JWT 撤销持久化写入失败 — 撤销未完成（fail-loud）',
+      );
+      throw err;
+    }
+    // best-effort：每次成功撤销顺手清理过期行（只删 expires_at < now）。
+    // 清理失败不影响已持久化的本次撤销，但必须留痕（degraded）。
+    try {
+      store.purgeExpired(Math.floor(Date.now() / 1000));
+    } catch (purgeErr: unknown) {
+      log.warn(
+        {
+          code: revocationErrorCode(purgeErr, 'JWT_REVOCATION_PURGE_FAILED'),
+          phase: 'revokeToken',
+          degraded: true,
+          retryable: false,
+          err: revocationErrorMessage(purgeErr),
+        },
+        'JWT 撤销过期行清理失败 — 本次撤销已持久化，仅清理跳过',
+      );
+    }
+  }
+
+  revokedTokens.add(jti);
+  log.warn({ jti, sub }, 'Token revoked');
   return true;
 }
 
 /**
- * 检查 JWT ID 是否已被撤销。
+ * 检查 JWT ID 是否已被撤销（内存快速路径 → SQLite 持久表）。
  * @param jti - JWT ID
+ * @throws JwtRevocationStoreError 持久化查询失败（已 log.error；verifyJwtToken 捕获后
+ *         返回 `Token revocation check failed` → 既有 401 结构，不 500）
  */
 export function isTokenRevoked(jti: string): boolean {
-  return revokedTokens.has(jti);
+  if (revokedTokens.has(jti)) return true;
+
+  const store = getRevocationStore();
+  if (store === null) return false; // 未 init DB 的测试兼容：仅内存路径
+
+  try {
+    return store.isRevoked(jti, Math.floor(Date.now() / 1000));
+  } catch (err: unknown) {
+    log.error(
+      {
+        code: revocationErrorCode(err, 'JWT_REVOCATION_READ_FAILED'),
+        phase: 'isTokenRevoked',
+        retryable: false,
+        err: revocationErrorMessage(err),
+      },
+      'JWT 撤销状态查询失败 — fail-closed 拒绝该 token',
+    );
+    throw err;
+  }
 }
 
 /**
- * 清空撤销列表（用于测试或重置）。
+ * 清空撤销列表（用于测试或重置）：内存 Set + DB 可用时清 `jwt_revocations` 表。
+ * 只清 jwt_revocations，不碰其它表。
  */
 export function clearRevokedTokens(): void {
   revokedTokens.clear();
+  const store = getRevocationStore();
+  if (store === null) return;
+  try {
+    store.clear();
+  } catch (err: unknown) {
+    log.error(
+      {
+        code: revocationErrorCode(err, 'JWT_REVOCATION_CLEAR_FAILED'),
+        phase: 'clearRevokedTokens',
+        retryable: false,
+        err: revocationErrorMessage(err),
+      },
+      'JWT 撤销持久化表清空失败',
+    );
+    throw err;
+  }
 }
 
 // ════════════════════════════════════════════════════════════════
