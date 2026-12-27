@@ -44,6 +44,7 @@ import { jwtRevocationsMigration } from '../../src/store/migrations/010-jwt-revo
 import { managerAcceptanceMigration } from '../../src/store/migrations/009-manager-acceptance';
 import { thresholdValuesMigration } from '../../src/store/migrations/008-threshold-values';
 import { JwtRevocationStore, JwtRevocationStoreError } from '../../src/services/jwt-revocation-store';
+import { systemClock } from '../../src/services/clock';
 import {
   signJwtToken,
   verifyJwtToken,
@@ -136,6 +137,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   setJwtRevocationStoreForTests(undefined);
   for (const db of openedDbs.splice(0)) {
     try { db.close(); } catch { /* 已在用例内关闭 */ }
@@ -493,6 +495,35 @@ describe('A5 — 过期、清理、安全（无 token 原文 / 参数化 / 不�
     const rows = db.prepare('SELECT jti, revoked_at FROM jwt_revocations').all() as Array<{ jti: string; revoked_at: string }>;
     expect(rows).toHaveLength(1);
     expect(rows[0]?.revoked_at).toBe('2026-12-27T00:00:00.000Z');
+  });
+
+  it('固定 clock（systemClock）：revoked_at 取 nowIso，isRevoked 的 now 秒边界可判', () => {
+    const fixedSec = 1_800_000_000;
+    vi.spyOn(systemClock, 'now').mockReturnValue(fixedSec * 1000);
+    vi.spyOn(systemClock, 'nowIso').mockReturnValue('2027-01-15T08:00:00.000Z');
+
+    const token = signWithExp({
+      sub: 'clock-user', role: 'admin', orgId: 'org-clock',
+      iat: fixedSec, exp: fixedSec + 60, jti: 'jti-clock-boundary',
+    });
+    expect(revokeToken(token)).toBe(true);
+
+    const row = db.prepare(
+      'SELECT expires_at, revoked_at FROM jwt_revocations WHERE jti = ?',
+    ).get('jti-clock-boundary') as { expires_at: number; revoked_at: string } | undefined;
+    expect(row?.expires_at).toBe(fixedSec + 60);
+    expect(row?.revoked_at).toBe('2027-01-15T08:00:00.000Z');
+
+    // auth 的 isTokenRevoked 用 systemClock.now() 取秒：有效期内命中，过期边界后放行
+    expect(isTokenRevoked('jti-clock-boundary')).toBe(true);
+    expect(store.isRevoked('jti-clock-boundary', fixedSec + 60)).toBe(true);
+    expect(store.isRevoked('jti-clock-boundary', fixedSec + 61)).toBe(false);
+
+    // 仅 DB 有记录（内存 Set 无此 jti）：auth 的 DB 查询按 systemClock.now() 的秒边界判
+    store.revoke('jti-clock-db-only', fixedSec + 60, '2027-01-15T08:00:00.000Z');
+    expect(isTokenRevoked('jti-clock-db-only')).toBe(true);
+    vi.spyOn(systemClock, 'now').mockReturnValue((fixedSec + 61) * 1000);
+    expect(isTokenRevoked('jti-clock-db-only')).toBe(false);
   });
 });
 

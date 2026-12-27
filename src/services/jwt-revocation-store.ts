@@ -6,7 +6,8 @@
  * 构造时注入 better-sqlite3 连接（便于“关闭/重开同一 DB 文件”的重启用例）。
  *
  * 契约:
- *   @input  db — better-sqlite3 `Database`（已跑 `reconcileSchema`）；jti / exp（Unix 秒）/ revokedAt（ISO 时间）
+ *   @input  db — better-sqlite3 `Database`（已跑 `reconcileSchema`）；jti / exp（Unix 秒）/ revokedAt（ISO 时间）；
+ *           `now`（Unix 秒）**由调用方传入**（auth 侧用 systemClock）—— 本模块不直取系统时钟（time-injection 棘轮）
  *   @output isRevoked(jti, now) — true 当且仅当存在 jti 且 `expires_at >= now`（未过期的撤销仍生效）
  *           purgeExpired(now) — 只删 `expires_at < now` 的过期行，返回删除行数；未过期行永不被它删除
  *   @degraded 无静默降级：所有 SQL 异常包装为 `JwtRevocationStoreError`（带 code/phase/retryable）上抛，
@@ -81,8 +82,9 @@ export class JwtRevocationStore {
   /**
    * 该 jti 是否仍在撤销有效期内（`expires_at >= now`）。
    * 过期记录不阻止（与 verifyJwtToken 的 `exp < now` 过期判定同一时间边界）。
+   * @param now Unix 秒，由调用方注入（auth 用 systemClock.now()）
    */
-  isRevoked(jti: string, now: number = Math.floor(Date.now() / 1000)): boolean {
+  isRevoked(jti: string, now: number): boolean {
     try {
       const row = this.db.prepare(
         'SELECT 1 AS hit FROM jwt_revocations WHERE jti = ? AND expires_at >= ? LIMIT 1',
@@ -100,9 +102,10 @@ export class JwtRevocationStore {
 
   /**
    * 只清 `expires_at < now` 的过期行（绝不删未过期撤销）。
+   * @param now Unix 秒，由调用方注入（auth 用 systemClock.now()）
    * @returns 删除行数
    */
-  purgeExpired(now: number = Math.floor(Date.now() / 1000)): number {
+  purgeExpired(now: number): number {
     try {
       const info = this.db.prepare('DELETE FROM jwt_revocations WHERE expires_at < ?').run(now);
       return info.changes;

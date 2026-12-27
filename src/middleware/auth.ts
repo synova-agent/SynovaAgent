@@ -35,6 +35,7 @@ import type { WorkspaceRole } from './rbac';
 import { permissionsForRole, sensitivityWhitelistFromGrants, itemModelSpeaksForRole, type PermissionId } from '@synova/engine-auth';
 import { resolveRoleKnowledgeScope } from '../init/preset-loader';
 import { runWithContext, resolveContext } from '../services/request-context';
+import { systemClock } from '../services/clock';
 import { getDatabase } from '../init/engine-context';
 import { JwtRevocationStore, JwtRevocationStoreError } from '../services/jwt-revocation-store';
 
@@ -397,7 +398,7 @@ export function revokeToken(token: string): boolean {
 
   if (store !== null) {
     try {
-      store.revoke(jti, exp, new Date().toISOString());
+      store.revoke(jti, exp, systemClock.nowIso());
     } catch (err: unknown) {
       log.error(
         {
@@ -414,7 +415,7 @@ export function revokeToken(token: string): boolean {
     // best-effort：每次成功撤销顺手清理过期行（只删 expires_at < now）。
     // 清理失败不影响已持久化的本次撤销，但必须留痕（degraded）。
     try {
-      store.purgeExpired(Math.floor(Date.now() / 1000));
+      store.purgeExpired(Math.floor(systemClock.now() / 1000));
     } catch (purgeErr: unknown) {
       log.warn(
         {
@@ -447,7 +448,7 @@ export function isTokenRevoked(jti: string): boolean {
   if (store === null) return false; // 未 init DB 的测试兼容：仅内存路径
 
   try {
-    return store.isRevoked(jti, Math.floor(Date.now() / 1000));
+    return store.isRevoked(jti, Math.floor(systemClock.now() / 1000));
   } catch (err: unknown) {
     log.error(
       {

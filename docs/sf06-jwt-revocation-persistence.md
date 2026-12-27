@@ -84,6 +84,10 @@ CREATE INDEX IF NOT EXISTS ix_jwt_revocations_expires_at
 `purgeExpired(now)` / `clear()`；所有 SQL 异常包装为 `JwtRevocationStoreError`
 （`code` / `phase` / `retryable` / `cause`）。
 
+时间由调用方注入（time-injection 棘轮）：store 的 `now`（Unix 秒）是**必传参数**，store 内不直取
+系统时钟；auth 新行用 `systemClock.now()` / `systemClock.nowIso()`（既有基线直取行不改，
+冻结清单不动）。
+
 `src/middleware/auth.ts` 通过懒取 `getDatabase()` 拿进程 SQLite 连接；测试可用
 `setJwtRevocationStoreForTests(store | null | undefined)` 注入某连接（或强制仅内存），
 `JwtRevocationStore` 直接用注入的 db 做跨连接 / 重启用例。
@@ -102,11 +106,11 @@ CREATE INDEX IF NOT EXISTS ix_jwt_revocations_expires_at
 
 ## 验证
 
-- `tests/security/sf06-jwt-revocation.test.ts`（新，29 例）：覆盖 DEV DOC V5 §7
+- `tests/security/sf06-jwt-revocation.test.ts`（新，30 例）：覆盖 DEV DOC V5 §7
   A1–A6 — 默认 8h / `JWT_EXPIRY` 覆盖 / 迁移 010 & schema 10 / 表-PK-索引 / v9 升级 /
   幂等 / revoke 写库与 `Token revoked` / 同用户新 token 有效 / 同文件关开 + 全新 auth
   模块仍撤销 / 无 DB 内存兼容 + warn / 过期清理不删未过期 / 无 token 原文 / 参数化 /
-  不碰其它表 / DB 读异常 401 不 500 / DB 写异常 typed error。
+  不碰其它表 / DB 读异常 401 不 500 / DB 写异常 typed error / 固定 systemClock 的 now 秒边界。
 - 既有 schema 版本断言同步 `9 → 10`（7 个文件，只变版本断言；`manager-acceptance`
   migration 用例的 v8 升级演练同步为 v8 → v10）。
 - 既有 auth / security / schema / migration 回归通过；`npx tsc --noEmit`、build、
