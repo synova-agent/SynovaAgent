@@ -340,6 +340,58 @@ async function bridgeFetch(url: string, init?: RequestInit): Promise<string | nu
   }
 }
 
+// ═══ MCP ingest_document 显式 JWT 认证（SYNOVA-MCP-INGEST-AUTH-1A，#604）═══
+//
+// SF-02 (#603) 把 POST /api/ontology/ingest 移出免认证白名单 → 本桥必须带合法
+// Authorization。唯一来源是 operator 显式设置的 SYNOVA_MCP_JWT（无默认、无生成、
+// 无降级）；未设/空白/非法时直接返回结构化错误，不调用 fetch。
+
+/** SYNOVA_MCP_JWT 最长可接受字符数（JWT 紧凑序列化只有三段 base64url；更长拒发） */
+export const MCP_JWT_MAX_LENGTH = 4096;
+
+/** 三段 JWT 紧凑序列化（base64url 字符集；空段不接受） */
+const JWT_COMPACT_PATTERN = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
+/** 控制字符/换行（C0 + DEL + C1）——出现即拒绝，防 header 注入 */
+const CONTROL_CHAR_PATTERN = /[\u0000-\u001F\u007F-\u009F]/;
+
+export type McpIngestAuthResult =
+  | { ok: true; token: string }
+  | { ok: false; code: 'MCP_AUTH_REQUIRED'; error: string };
+
+/** 缺少/非法 token 的统一结构化失败载荷（不含任何 token/raw 值） */
+function mcpAuthRequired(detail: string): McpIngestAuthResult {
+  return {
+    ok: false,
+    code: 'MCP_AUTH_REQUIRED',
+    error: `MCP ingest 需要认证：${detail}。请设置 SYNOVA_MCP_JWT 为有效用户 JWT 后重试。`,
+  };
+}
+
+/**
+ * resolveMcpIngestAuth — 校验显式 SYNOVA_MCP_JWT（仅 ingest_document HTTP 桥使用）。
+ * 契约:
+ *   @input  — raw: SYNOVA_MCP_JWT 原始 env 值（undefined = 未设置）
+ *   @output — ok:true → { token: trim 后 JWT }；否则 { ok:false, code:'MCP_AUTH_REQUIRED', error }
+ *   @error  — 未设置/空白、含控制字符（含 CR/LF）、超长、非三段 base64url JWT → 结构化失败；
+ *             error 文本不回显 raw/token（token 只进 Authorization header）
+ */
+export function resolveMcpIngestAuth(raw: string | undefined): McpIngestAuthResult {
+  const token = typeof raw === 'string' ? raw.trim() : '';
+  if (token.length === 0) {
+    return mcpAuthRequired('未设置 SYNOVA_MCP_JWT 或值为空白');
+  }
+  if (CONTROL_CHAR_PATTERN.test(token)) {
+    return mcpAuthRequired('SYNOVA_MCP_JWT 含控制字符或换行');
+  }
+  if (token.length > MCP_JWT_MAX_LENGTH) {
+    return mcpAuthRequired(`SYNOVA_MCP_JWT 过长（最多 ${MCP_JWT_MAX_LENGTH} 字符）`);
+  }
+  if (!JWT_COMPACT_PATTERN.test(token)) {
+    return mcpAuthRequired('SYNOVA_MCP_JWT 不是合法的三段式 JWT');
+  }
+  return { ok: true, token };
+}
+
 /**
  * handleToolCall — 工具处理器总派发（返回 JSON 文本，SDK content[0].text 载荷）。
  * 契约:
@@ -516,9 +568,16 @@ export async function handleToolCall(name: string, args: Record<string, unknown>
       return text;
     }
     case 'ingest_document': {
+      // SF-02 后 /api/ontology/ingest 必须认证：显式 SYNOVA_MCP_JWT → Bearer；
+      // 未设/空白/非法 → 结构化 MCP_AUTH_REQUIRED，不调用 fetch（不静默降级）。
+      const auth = resolveMcpIngestAuth(process.env.SYNOVA_MCP_JWT);
+      if (!auth.ok) {
+        log.warn({ code: auth.code }, 'MCP ingest 认证缺失或非法 — 未发起 HTTP 请求');
+        return JSON.stringify(auth);
+      }
       const text = await bridgeFetch(`${httpBase()}/api/ontology/ingest`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.token}` },
         body: JSON.stringify(args),
       });
       if (text === null) {
