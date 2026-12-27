@@ -17,13 +17,14 @@ import { enterpriseScanMigration } from './migrations/006-enterprise-scan';
 import { metricObservationsMigration } from './migrations/007-metric-observations';
 import { thresholdValuesMigration } from './migrations/008-threshold-values';
 import { managerAcceptanceMigration } from './migrations/009-manager-acceptance';
+import { jwtRevocationsMigration } from './migrations/010-jwt-revocations';
 
 const log = createLogger('store/schema-migration');
 
 // ═══ 常量 ═══
 
 /** 当前 schema 版本。每次新增迁移文件时递增。 */
-export const SCHEMA_VERSION = 9;
+export const SCHEMA_VERSION = 10;
 
 // ═══ Migration 定义 ═══
 
@@ -55,6 +56,8 @@ const migrations: Migration[] = [
   thresholdValuesMigration,
   // #596: ManagerAcceptance 独立对象存储（仅新表/索引/immutability trigger，不改既有表）
   managerAcceptanceMigration,
+  // #607 / SF-06: JWT 撤销 jti 持久化表 jwt_revocations（重启/新连接后已撤销 token 不复活）
+  jwtRevocationsMigration,
 ];
 
 // ═══ 版本门禁类型（#964 Q-8，裁 395） ═══

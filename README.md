@@ -92,6 +92,7 @@ $env:LLM_API_KEY="sk-your-key"; $env:LLM_BASE_URL="https://api.moonshot.cn/v1"; 
 | `DEV_MODE` | 开发模式（跳过 LLM Key 校验）；**不再自动授予 admin**（需另设 `SYNOVA_ALLOW_DEV_ADMIN=true` 且无 `JWT_SECRET`） | `false` |
 | `SYNOVA_ALLOW_DEV_ADMIN` | 仅本机开发/测试的显式 opt-in：与 `DEV_MODE=true` 且未设 `JWT_SECRET` 同时成立才保留 dev-admin；生产不得设置 | 无（未开启） |
 | `JWT_SECRET` | JWT 签名密钥（≥16 字符）；生产必填；缺失且无显式本地开发 opt-in 时认证 fail-closed（401） | 无 |
+| `JWT_EXPIRY` | JWT 有效期（秒，正整数显式覆盖）；SF-06 起未设时默认 8 小时 | `28800` |
 | `SYNOVA_HOST` | HTTP 监听地址（SF-03）；默认仅本机 loopback，显式 override（如 `0.0.0.0`，仅容器内需要）由 operator 自担暴露风险；非法 host 启动失败 | `127.0.0.1` |
 | `SYNOVA_CORS_ORIGINS` | 追加的精确 CORS Origin（SF-03）；逗号分隔如 `https://app.example.com`。默认仅本机同端口 `http://127.0.0.1:<port>` / `http://localhost:<port>`；`*`/`null`/通配/带路径/凭据等非法项启动失败 | 空（仅默认） |
 | `CREDENTIAL_MASTER_KEY` | 凭据加密主密钥（SF-05）；非 `DEV_MODE=true` 时必填，≥32 字符且不得为占位默认值，否则启动失败；`ENGINE_TOKENS` 不再作为回退 | 无（仅 `DEV_MODE=true` 时用开发常量） |
@@ -135,7 +136,7 @@ GET/HEAD 请求（含 `POST /api/sentinel/run/:id`、`POST /api/sentinel/tickets
 `/api/ontology/ingest` 已移出白名单（任何 method 都须认证）。其它白名单读路径不变；
 合法 JWT 的跨 org 拒绝仍为 403。该门只修 **authentication**，**未做角色/部门授权
 （SF-07 仍 OPEN）**，SF-01 的 pre-auth loopback gate 见下（其余面未完成）、
-SF-06/07/08 仍 OPEN、SF-09 PARTIAL。详见
+SF-07/08 仍 OPEN、SF-09 PARTIAL；SF-06 的默认 TTL 与撤销持久化见下。详见
 [`docs/sf02-whitelist-write-auth.md`](docs/sf02-whitelist-write-auth.md)。
 ⚠️ 本地 MCP stdio 的 `ingest_document` HTTP 桥目前不带 Authorization ⇒ 生产姿态
 （`DEV_MODE=false`）会得到 401；属后续工单（本票不改白名单、不绕过）。
@@ -174,8 +175,10 @@ SF-06/07/08 仍 OPEN、SF-09 PARTIAL。详见
 `x-forwarded-for` / `forwarded` / `x-real-ip` 等转发头的请求到达；其余在
 `llmConfigRoutes` 前 403 `LLM_CONFIG_LOOPBACK_ONLY`，不触达 handler/上游。不改 JWT
 顺序、不改 LLM handler。**这只关 pre-auth 入口；`baseUrl` SSRF 白名单仍 OPEN**，
-SF-06/07/08 OPEN、SF-09 PARTIAL。详见
+SF-07/08 仍 OPEN、SF-09 PARTIAL（SF-06 见下）。详见
 [`docs/sf01-llm-config-loopback.md`](docs/sf01-llm-config-loopback.md)。
+
+**SF-06 JWT 默认 TTL 与撤销持久化**：未设 `JWT_EXPIRY` 时默认 **8 小时**（原 7 天）；`JWT_EXPIRY` 正整数仍显式覆盖。`revokeToken` 验签通过后把 `jti` + `expires_at` + `revoked_at` 写入 SQLite 新表 `jwt_revocations`（迁移 010，`SCHEMA_VERSION=10`），内存 `Set` 保留为快速路径；`isTokenRevoked` / `verifyJwtToken` 同时查内存 + DB，重启/新连接后已撤销且未过期的 token 仍 `Token revoked`（过期按原 `Token expired`）。撤销记录只含 jti/过期时间/撤销时间（无 token 原文，SQL 参数化）；`clearRevokedTokens` 同时清内存与表；`expires_at < now` 的过期行由 `purgeExpired` 清理（不删未过期）。DB 未 init 的单元测试退回仅内存并 `log.warn`；DB 读写异常带 typed code + log，读异常 fail-closed 401（不 500）、写异常 fail-loud。不改 JWT 格式 / 角色 / refresh 契约；**SF-07/08 仍 OPEN，SF-09 PARTIAL**。详见 [`docs/sf06-jwt-revocation-persistence.md`](docs/sf06-jwt-revocation-persistence.md)。
 
 ## MCP 接入（D595，stdio 本机信任声明）
 

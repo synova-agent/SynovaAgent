@@ -90,12 +90,12 @@ describe('#1530 T1 migration 008 与④严格读', () => {
   it('迁移注册到 version 8，DDL 列顺序与 §5.1 一致且可幂等启动', () => {
     expect(thresholdValuesMigration.version).toBe(8);
     expect(thresholdValuesMigration.name).toBe('threshold-values');
-    expect(SCHEMA_VERSION).toBe(9);
+    expect(SCHEMA_VERSION).toBe(10);
     const columns = db.pragma('table_info(threshold_values)') as Array<{ name: string }>;
     expect(columns.map(column => column.name)).toEqual([...EXPECTED_COLUMNS]);
     expect(() => reconcileSchema(db)).not.toThrow();
     const version = db.prepare('SELECT MAX(version) AS version FROM schema_version').get() as { version: number };
-    expect(version.version).toBe(9);
+    expect(version.version).toBe(10);
   });
 
   it('§5.1 四个索引及 effective→proposal CHECK 全部落地', () => {
@@ -161,11 +161,11 @@ describe('#1530 T1 migration 008 与④严格读', () => {
     expect(error.field).toBe('orgId');
   });
 
-  it('全新库执行完整迁移链后可启动到 v9，threshold_values 为空且完整性正常', () => {
+  it('全新库执行完整迁移链后可启动到 v10，threshold_values 为空且完整性正常', () => {
     const fresh = new Database(':memory:');
     try {
       reconcileSchema(fresh);
-      expect(SCHEMA_VERSION).toBe(9);
+      expect(SCHEMA_VERSION).toBe(10);
       expect(fresh.prepare('SELECT COUNT(*) AS count FROM threshold_values').get()).toEqual({ count: 0 });
       expect(fresh.pragma('integrity_check')).toEqual([{ integrity_check: 'ok' }]);
     } finally {
