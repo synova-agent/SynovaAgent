@@ -31,8 +31,14 @@ iwr -useb https://raw.githubusercontent.com/nousresearch/synova-agent/main/scrip
 git clone https://github.com/nousresearch/synova-agent
 cd synova-agent
 npm install
-DEV_MODE=true LLM_API_KEY=sk-your-key npx tsx src/index.ts
+DEV_MODE=true SYNOVA_ALLOW_DEV_ADMIN=true LLM_API_KEY=sk-your-key npx tsx src/index.ts
 ```
+
+> `SYNOVA_ALLOW_DEV_ADMIN=true` 仅用于**本机开发/测试**。只有它与 `DEV_MODE=true` 且
+> 未设 `JWT_SECRET` 同时成立时，才保留旧的 dev-admin 无凭据放行；仅 `DEV_MODE=true`
+> 不再自动 admin。生产不得设置该 opt-in，必须配置 `JWT_SECRET`。
+> 另有仅 Vitest 运行器的 test-only 兼容例外（`NODE_ENV=test` 且 `VITEST=true`，仍须
+> `DEV_MODE=true` 且未设 `JWT_SECRET`）；它不是生产默认，生产环境不要设置这两个测试标记。
 
 ## 配置
 
@@ -83,7 +89,9 @@ $env:LLM_API_KEY="sk-your-key"; $env:LLM_BASE_URL="https://api.moonshot.cn/v1"; 
 | `PORT` | HTTP 端口 | `3000` |
 | `SYNOVA_DB_PATH` | 数据库路径 | `./data/synova.db` |
 | `LOG_LEVEL` | 日志级别 | `info` |
-| `DEV_MODE` | 开发模式（跳过 LLM Key 校验） | `false` |
+| `DEV_MODE` | 开发模式（跳过 LLM Key 校验）；**不再自动授予 admin**（需另设 `SYNOVA_ALLOW_DEV_ADMIN=true` 且无 `JWT_SECRET`） | `false` |
+| `SYNOVA_ALLOW_DEV_ADMIN` | 仅本机开发/测试的显式 opt-in：与 `DEV_MODE=true` 且未设 `JWT_SECRET` 同时成立才保留 dev-admin；生产不得设置 | 无（未开启） |
+| `JWT_SECRET` | JWT 签名密钥（≥16 字符）；生产必填；缺失且无显式本地开发 opt-in 时认证 fail-closed（401） | 无 |
 | `SYNOVA_HOST` | HTTP 监听地址（SF-03）；默认仅本机 loopback，显式 override（如 `0.0.0.0`，仅容器内需要）由 operator 自担暴露风险；非法 host 启动失败 | `127.0.0.1` |
 | `SYNOVA_CORS_ORIGINS` | 追加的精确 CORS Origin（SF-03）；逗号分隔如 `https://app.example.com`。默认仅本机同端口 `http://127.0.0.1:<port>` / `http://localhost:<port>`；`*`/`null`/通配/带路径/凭据等非法项启动失败 | 空（仅默认） |
 | `CREDENTIAL_MASTER_KEY` | 凭据加密主密钥（SF-05）；非 `DEV_MODE=true` 时必填，≥32 字符且不得为占位默认值，否则启动失败；`ENGINE_TOKENS` 不再作为回退 | 无（仅 `DEV_MODE=true` 时用开发常量） |
@@ -129,6 +137,15 @@ GET  /api/sessions                   → 会话列表
 业务路由前 403 `CORS_ORIGIN_NOT_ALLOWED`；不再有 wildcard `cors()`。Docker 只把 3000 发布
 到 host `127.0.0.1`（容器内 `SYNOVA_HOST=0.0.0.0`）。这是 SF-03 一项门禁，**不等于生产/
 公网安全**；其它 SF-01–08 仍 OPEN。详见 [`docs/sf03-cors-listen-1a.md`](docs/sf03-cors-listen-1a.md)。
+
+**SF-04 本地开发管理员（显式 opt-in）**：`DEV_MODE=true` 单独**不再**自动授予 admin。
+无凭据自动 admin 只在 `DEV_MODE=true` **且** `SYNOVA_ALLOW_DEV_ADMIN=true` **且** 未设
+`JWT_SECRET` 时保留（`sub=dev-admin`, `role=admin`），仅供**本机开发/测试**，生产不得设置。
+仅设 `DEV_MODE` 时非白名单请求无有效 Bearer 仍 401；有效 `JWT_SECRET` 的验签路径、
+白名单可达性与跨 org 判定不变。另有仅 Vitest 运行器的 test-only 兼容例外
+（`NODE_ENV=test` **且** `VITEST=true`，仍须 `DEV_MODE=true` 且未设 `JWT_SECRET`；
+不是生产默认）。这是 SF-04 一项门禁，**不等于生产/公网安全**；
+其它 SF 门仍 OPEN。详见 [`docs/sf04-dev-admin-hardening.md`](docs/sf04-dev-admin-hardening.md)。
 
 **SF-05 主密钥（最小硬化）**：非开发模式必须显式配置 `CREDENTIAL_MASTER_KEY`（trim 后 ≥32 字符，
 且不是 `change-me-in-production` 等已知占位默认值或全同一字符），缺失抛 `MASTER_SECRET_MISSING`，
