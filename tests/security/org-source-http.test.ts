@@ -104,6 +104,18 @@ function expectDeniedMissingIdentity(res: HttpResult): void {
   expect(body.reason).toBe('auth_org_missing');
 }
 
+/**
+ * SF-02: 已被收口的写点（sentinel 非 GET/HEAD、/api/ontology/ingest）不再进白名单
+ * ⇒ 匿名请求在 jwtAuthMiddleware 的既有正常分支就得到 401（不再走到 handler 的
+ * resolveRequestOrgId → auth_org_missing 403）。
+ */
+function expectUnauthorized(res: HttpResult): void {
+  const body = jsonOf(res);
+  expect(res.status).toBe(401);
+  expect(body.ok).toBe(false);
+  expect(body.code).toBe('UNAUTHORIZED');
+}
+
 /** "非 403" 判据：允许 200/201/400/404（规格 U-1 明列的允许集） */
 function expectNonForbidden(res: HttpResult): void {
   expect(res.status).not.toBe(403);
@@ -240,7 +252,7 @@ describe('#1228 U-1 · 请求值不决定组织（14 行，真 HTTP）', () => {
     expectNonForbidden(await http('GET', `/api/sentinel/tickets/tk-u1/decisions?orgId=${ORG_A}`, { token: tokenOrgA }));
   });
 
-  it('#4 POST /api/sentinel/tickets/:id/transition（白名单前缀；写路径不得先改状态再拒）', async () => {
+  it('#4 POST /api/sentinel/tickets/:id/transition（SF-02 起走 JWT 认证；写路径不得先改状态再拒）', async () => {
     expectDenied(await http('POST', '/api/sentinel/tickets/tk-u1/transition', {
       token: tokenOrgA,
       body: { to: 'acknowledged', orgId: ORG_B },
@@ -266,7 +278,7 @@ describe('#1228 U-1 · 请求值不决定组织（14 行，真 HTTP）', () => {
     expect(isRecord(session) ? session.orgId : null).toBe(ORG_A);
   });
 
-  it('#6 POST /api/ontology/ingest（白名单精确匹配；写路径不得先写再拒）', async () => {
+  it('#6 POST /api/ontology/ingest（SF-02 起走 JWT 认证；写路径不得先写再拒）', async () => {
     const before = await http('GET', `/api/ontology/graph/${ORG_A}`, { token: tokenOrgA });
     expect(before.status).toBe(200);
     const beforeCount = nodeCountOf(before);
@@ -363,11 +375,13 @@ describe('#1228 U-1 · 请求值不决定组织（14 行，真 HTTP）', () => {
 
 // ════════════════════════════════════════════════════════════════
 // U-2 · 身份缺失（11 个白名单点 = 9 source ＋ 2 声明）
-//   匿名 + 声明 other-org ⇒ 403 auth_org_missing；匿名 + 无声明/声明=inst-org ⇒ 非 403 且落账=inst-org
+//   SF-02 前：匿名 + 声明 other-org ⇒ 403 auth_org_missing；匿名 + 无声明/声明=inst-org ⇒ 非 403 且落账=inst-org
+//   SF-02 后：sentinel transition 与 ontology ingest 已移出白名单 ⇒ 匿名 401 且无写入；
+//             其余 9 点仍按旧语义（403 auth_org_missing / 非 403 落 inst-org）
 // ════════════════════════════════════════════════════════════════
 
-describe('#1228 U-2 · 身份缺失（只覆盖 11 个白名单点）', () => {
-  it('匿名 + 声明 other-org ⇒ 11 点全部 403 reason=auth_org_missing', async () => {
+describe('#1228 U-2 · 身份缺失（11 个白名单点；SF-02 后 2 个写点改 401）', () => {
+  it('匿名 + 声明 other-org ⇒ 仍白名单的 9 点 403 auth_org_missing；SF-02 收口的 2 写点 401', async () => {
     // #1 body
     expectDeniedMissingIdentity(await http('POST', '/api/conversations', {
       body: { message: `/ingest U2-reject ${RUN_TAG}`, orgId: OTHER_ORG },
@@ -375,13 +389,14 @@ describe('#1228 U-2 · 身份缺失（只覆盖 11 个白名单点）', () => {
     // #2 / #3 query
     expectDeniedMissingIdentity(await http('GET', `/api/sentinel/metrics/readings?orgId=${OTHER_ORG}`));
     expectDeniedMissingIdentity(await http('GET', `/api/sentinel/tickets/tk-u2/decisions?orgId=${OTHER_ORG}`));
-    // #4 body（to 合法 ⇒ 走到归属闸）
-    expectDeniedMissingIdentity(await http('POST', '/api/sentinel/tickets/tk-u2/transition', {
+    // #4 body: SF-02 — sentinel ticket transition 不再白名单 ⇒ JWT 层 401（不再走到 auth_org_missing 403）
+    expectUnauthorized(await http('POST', '/api/sentinel/tickets/tk-u2/transition', {
       body: { to: 'acknowledged', orgId: OTHER_ORG },
     }));
-    // #5 / #6 body
+    // #5 body
     expectDeniedMissingIdentity(await http('POST', '/api/sessions', { body: { orgId: OTHER_ORG } }));
-    expectDeniedMissingIdentity(await http('POST', '/api/ontology/ingest', {
+    // #6 body: SF-02 — /api/ontology/ingest 不再白名单 ⇒ 401
+    expectUnauthorized(await http('POST', '/api/ontology/ingest', {
       body: { orgId: OTHER_ORG, name: `U2-reject-${RUN_TAG}`, type: 'Document', content: 'x' },
     }));
     // #7 / #8 / #9 / #13 / #14 path
@@ -392,7 +407,7 @@ describe('#1228 U-2 · 身份缺失（只覆盖 11 个白名单点）', () => {
     expectDeniedMissingIdentity(await http('GET', `/api/ontology/graph/${OTHER_ORG}/diff`));
   });
 
-  it('匿名 + 无声明/声明=inst-org ⇒ 写路径落账 = inst-org（回落实例配置不是降级）', async () => {
+  it('匿名 + 无声明/声明=inst-org ⇒ 白名单写路径仍落 inst-org；SF-02 收口点 401 且无写入', async () => {
     // #1 对话 /ingest（无声明）
     const conv = await http('POST', '/api/conversations', {
       body: { message: `/ingest U2-instance ${RUN_TAG}` },
@@ -400,12 +415,19 @@ describe('#1228 U-2 · 身份缺失（只覆盖 11 个白名单点）', () => {
     expectNonForbidden(conv);
     expect(conv.status).toBe(200);
     expect(jsonOf(conv).ingested).toBe(true);
-    // #6 本体 ingest（orgId 必填 ⇒ 声明 = inst-org）
+
+    // #6 SF-02: 本体 ingest 已移出白名单 ⇒ 匿名 401，且图节点数不变（拒绝发生在 handler 之前）
+    const beforeIngest = await http('GET', `/api/ontology/graph/${INST_ORG}`);
+    expect(beforeIngest.status).toBe(200);
+    const beforeCount = nodeCountOf(beforeIngest);
     const ingest = await http('POST', '/api/ontology/ingest', {
       body: { orgId: INST_ORG, name: `U2-instance-${RUN_TAG}`, type: 'Document', content: '实例组织写入' },
     });
-    expectNonForbidden(ingest);
-    expect(ingest.status).toBe(200);
+    expectUnauthorized(ingest);
+    const afterIngest = await http('GET', `/api/ontology/graph/${INST_ORG}`);
+    expect(afterIngest.status).toBe(200);
+    expect(nodeCountOf(afterIngest)).toBe(beforeCount);
+
     // #5 会话（orgId 必填 ⇒ 声明 = inst-org）
     const session = await http('POST', '/api/sessions', { body: { orgId: INST_ORG } });
     expectNonForbidden(session);
@@ -413,14 +435,14 @@ describe('#1228 U-2 · 身份缺失（只覆盖 11 个白名单点）', () => {
     const sessionBody = jsonOf(session).session;
     expect(isRecord(sessionBody) ? sessionBody.orgId : null).toBe(INST_ORG);
 
-    // 读回：匿名读实例组织 ⇒ 200，且两条写入都在 inst-org（不在 org-a/org-b）
+    // 读回：匿名读实例组织 ⇒ 200；对话写入在 inst-org，SF-02 拒掉的 ontology ingest 零写入
     const read = await http('GET', `/api/ontology/graph/${INST_ORG}`);
     expect(read.status).toBe(200);
     expect(docsWithContent(read, `U2-instance ${RUN_TAG}`).length).toBeGreaterThanOrEqual(1);
     const byName = nodesOf(read).filter(
       n => n.type === 'Document' && String(n.props.name ?? '') === `U2-instance-${RUN_TAG}`,
     );
-    expect(byName.length).toBe(1);
+    expect(byName.length).toBe(0);
     // 形状回归：键集合与改前一致，且读路径没有 degraded
     expect(Object.keys(jsonOf(read)).sort()).toEqual(
       ['edgeCount', 'edges', 'nodeCount', 'nodes', 'ok', 'orgId'],
@@ -428,14 +450,37 @@ describe('#1228 U-2 · 身份缺失（只覆盖 11 个白名单点）', () => {
     expect('degraded' in jsonOf(read)).toBe(false);
   });
 
-  it('匿名 + 无声明 ⇒ 其余读路径/形状校验点非 403（不因"无身份"被误拦）', async () => {
+  it('匿名 + 无声明 ⇒ 其余白名单读路径非 403；SF-02 sentinel 写点 401（不因"无身份"误拦读）', async () => {
     expectNonForbidden(await http('GET', '/api/sentinel/metrics/readings'));
     expectNonForbidden(await http('GET', '/api/sentinel/tickets/tk-u2/decisions'));
-    expectNonForbidden(await http('POST', '/api/sentinel/tickets/tk-u2/transition', { body: { to: 'bogus' } }));
+    // SF-02: 匿名 sentinel transition 不再进入 handler 的形状校验（to=bogus 也不再是 400）
+    expectUnauthorized(await http('POST', '/api/sentinel/tickets/tk-u2/transition', { body: { to: 'bogus' } }));
     expectNonForbidden(await http('GET', `/api/ontology/graph/${INST_ORG}.html`));
     expectNonForbidden(await http('GET', `/api/ontology/graph/${INST_ORG}/summary`));
     expectNonForbidden(await http('GET', `/api/ontology/graph/${INST_ORG}/brokers`));
     expectNonForbidden(await http('GET', `/api/ontology/graph/${INST_ORG}/diff`));
+  });
+
+  it('SF-02: 匿名 4 个点名写点 → 401（JWT 层拦截，before handler），ontology ingest 零写入', async () => {
+    expectUnauthorized(await http('POST', '/api/sentinel/run/s1', { body: {} }));
+    expectUnauthorized(await http('POST', '/api/sentinel/tickets/tk-u2/transition', {
+      body: { to: 'acknowledged', operatorId: 'u-x', role: 'role-ga-lead' },
+    }));
+    expectUnauthorized(await http('POST', '/api/sentinel/alerts/a1/action', {
+      body: { action: 'confirm', userId: 'u-x' },
+    }));
+    const before = await http('GET', `/api/ontology/graph/${INST_ORG}`);
+    expect(before.status).toBe(200);
+    const beforeCount = nodeCountOf(before);
+    expectUnauthorized(await http('POST', '/api/ontology/ingest', {
+      body: { orgId: INST_ORG, name: `SF02-deny-${RUN_TAG}`, type: 'Document', content: 'must not write' },
+    }));
+    const after = await http('GET', `/api/ontology/graph/${INST_ORG}`);
+    expect(after.status).toBe(200);
+    expect(nodeCountOf(after)).toBe(beforeCount);
+    expect(nodesOf(after).filter(
+      n => n.type === 'Document' && String(n.props.name ?? '') === `SF02-deny-${RUN_TAG}`,
+    ).length).toBe(0);
   });
 
   it('非白名单 3 点（#10/#11/#12）匿名 ⇒ 401（不测"身份缺失"的 403）', async () => {

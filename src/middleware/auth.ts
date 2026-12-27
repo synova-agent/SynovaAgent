@@ -9,8 +9,10 @@
  *   `SYNOVA_ALLOW_DEV_ADMIN=true` 的本机开发 opt-in（或 V5-AMENDMENT-1 的 Vitest
  *   test-only 兼容例外）才保留旧 dev-admin 放行（SF-04）
  * - 撤销 token 通过 in-memory Set 追踪（v2 迁移到 SQLite 持久化）
- * - whitelist 路径跳过认证（本文件 isWhitelisted() 是唯一白名单源——server.ts 无第二份，
+ * - whitelist 路径跳过认证（本文件 isWhitelisted(path, method) 是唯一白名单源——server.ts 无第二份，
  *   D595 修正此注释：原文"同 server.ts 白名单"已过期失真）
+ *   SF-02（CompanyOS#603）起 sentinel 只保留 GET/HEAD 读白名单，`/api/ontology/ingest`
+ *   移出白名单（写路由必须走正常 JWT）
  * - 所有错误路径返回统一 JSON 格式 { ok: false, code, message }
  *
  * 🔴 回滚开关（裁 425 / A1，见下方 `knowledgeScopeDimensionGate`）:
@@ -127,14 +129,16 @@ function getExpiresIn(): number {
 
 /**
  * 白名单路径——跳过认证。
- * 唯一源 = 本文件 isWhitelisted()（server.ts 无第二份白名单，jwtAuthMiddleware 全局挂载于 server.ts:315）。
+ * 唯一源 = 本文件 isWhitelisted(path, method)（server.ts 无第二份白名单，jwtAuthMiddleware 全局挂载于 server.ts）。
+ * 真实调用点必须显式传 `req.method` —— method 是白名单判据的一部分，不是装饰。
  * 白名单含 login/register（D483: 匿名注册可达，多租户 onboarding 底座）。
  * D484: enterprise 匿名端点——企业注册 + 邀请查询/接受（邀请链接直达语义，token 即凭证；
  * 复数 /api/enterprise/invitations 管理端点不匹配 invitation/ 前缀，保持认证 + requireAdmin）。
  *
  * D590（创始人裁决① 鉴权过桥）: 新增三前缀——/api/diagnosis/consult（consult 五端点族）、
  * /api/conversations（对话 SSE）、/api/sessions（会话读回）。
- * 安全模型 = 单机本地信任（对齐 /api/sentinel/* 先例）：本进程面向单 GA 的本地桌面/内网部署，
+ * 安全模型 = 单机本地信任（D590 当时对齐的 /api/sentinel/* 先例；该先例的全前缀免认证
+ * 已由 SF-02 收口为只读白名单，见下）：本进程面向单 GA 的本地桌面/内网部署，
  * 信任边界是机器本身而非 HTTP 凭证——"配置完 LLM 即可对话"（D575 承诺）依赖免 JWT 直达。
  * 多用户/公网阶段按施工图 §5.5 重构为会话级鉴权（README「安全模型」节有显式声明）。
  *
@@ -147,8 +151,25 @@ function getExpiresIn(): number {
  * （ingest_document）、/api/knowledge/ask（knowledge_ask）。MCP server 的 HTTP 桥接工具以
  * localhost fetch 调用这些端点，缺白名单时生产态（DEV_MODE=false）必 401。信任模型同 D590
  * 裁决①（单机本地信任；MCP stdio 侧另有显式信任声明 + 读写两级权限，见 README「安全模型」节）。
+ *
+ * 🔴 SF-02（CompanyOS#603，2026-12-27）: 白名单收口为 **read-only** —— `/api/sentinel/*`
+ *   仅 GET/HEAD 继续免认证；任何其它 method（含研究点名的
+ *   `POST /api/sentinel/run/:id`、`POST /api/sentinel/tickets/:id/transition`、
+ *   `POST /api/sentinel/alerts/:id/action`）都不命中白名单 → 走下方正常 JWT 分支
+ *   （无/无效 Bearer 401；合法 JWT 注入 req.auth 后到达既有 handler）。
+ *   `/api/ontology/ingest` 从白名单移除（任何 method 都须认证）。
+ *   sentinel 判据在函数开头短路，**先于** `.html`/`.js` 后缀白名单 —— 防止
+ *   `POST /api/sentinel/run/x.html` / 尾斜杠写法借后缀再次落入白名单。
+ *   ⚠️ 该门只要求 authentication（JWT）；**不**定义角色/部门授权（SF-07 仍 OPEN）。
+ *   ⚠️ 本地 MCP `ingest_document` HTTP 桥当前未带 Authorization ⇒ 生产态将 401
+ *   （登记为跨写集后续；本票不偷改路径、不绕过白名单）。
  */
-function isWhitelisted(path: string): boolean {
+export function isWhitelisted(path: string, method: string): boolean {
+  // SF-02: sentinel 只保留 GET/HEAD 读免认证。必须先于后缀白名单（.html/.js/.css/.ico）
+  // 短路 —— 否则 `POST /api/sentinel/run/x.html` 仍会因 path.endsWith('.html') 被放行。
+  if (path.startsWith('/api/sentinel/')) {
+    return method === 'GET' || method === 'HEAD';
+  }
   return (
     path === '/health' ||
     path === '/' ||
@@ -178,7 +199,7 @@ function isWhitelisted(path: string): boolean {
     path.endsWith('.ico') ||
     path === '/cockpit' ||
     path === '/api/healthz' ||
-    path.startsWith('/api/sentinel/') ||
+    // SF-02: `/api/sentinel/*` moved to the method-gated early return above (GET/HEAD only).
     path.startsWith('/api/cockpit/') ||
     path.startsWith('/api/diagnosis/consult') || // D590 裁决① — 桌面端诊断链路（consult 五端点族）
     path.startsWith('/api/diagnosis/reports') || // D593 — 报告列表（桌面刷新恢复，P0-1 收尾）
@@ -189,7 +210,7 @@ function isWhitelisted(path: string): boolean {
     path.startsWith('/api/ga/clients') ||        // D593 — GA 客户（审计 §7 行②）
     path.startsWith('/api/ga/switch') ||         // D593 — GA 客户切换
     path.startsWith('/api/ontology/graph/') ||   // D595 — MCP query_ontology HTTP 桥（单机信任模型）
-    path === '/api/ontology/ingest' ||           // D595 — MCP ingest_document HTTP 桥（单机信任模型）
+    // SF-02: `/api/ontology/ingest` removed from the whitelist — every method requires JWT.
     path.startsWith('/api/knowledge/ask')        // D595 — MCP knowledge_ask HTTP 桥（单机信任模型）
   );
 }
@@ -746,7 +767,9 @@ export async function jwtAuthMiddleware(req: Request, res: Response, next: NextF
     // 无凭据 / 无效凭据 / 验签失败 → 一律照旧放行（不得因凭据问题改变可达性）。
     // P0 不变量：注入的只能是**验签身份**；任何自报值（header/query 里的 role/userId）永不进入
     // req.auth / req.rbac。
-    if (isWhitelisted(req.path)) {
+    // SF-02: 判据带 method —— `/api/sentinel/*` 只有 GET/HEAD 进本分支，写方法改走下方
+    // 正常 JWT 分支；`/api/ontology/ingest` 已不在白名单（任何 method 都须校验 Bearer）。
+    if (isWhitelisted(req.path, req.method)) {
       const whitelistAuthHeader = req.headers['authorization'] as string | undefined;
       const whitelistHasBearer = Boolean(whitelistAuthHeader?.startsWith('Bearer '));
       const whitelistToken = whitelistHasBearer ? (whitelistAuthHeader ?? '').slice(7).trim() : '';
