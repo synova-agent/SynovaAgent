@@ -29,6 +29,7 @@ import {
 import { createMetricSink, type MetricSink } from '../sentinel/metric-readings-writer';
 import type { Database } from 'better-sqlite3';
 import { createLogger } from '@synova/logger';
+import { systemClock } from '../services/clock';
 
 const log = createLogger('agent/sentinel-service');
 
@@ -693,7 +694,7 @@ export async function runRevenueHealthForOrg(input: RevenueHealthRunInput): Prom
     });
     return outcome;
   };
-  const now = new Date();
+  const now = new Date(systemClock.now());
   const context: SentinelContext = {
     db: store,
     now,
