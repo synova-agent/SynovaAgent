@@ -12,6 +12,13 @@
  *               warnings:['无收入数据'|'图遍历失败'] }
  * 边界: 仅有当期无上期 → value=0, warnings=['仅有单期数据']
  * 超时: 5秒。不抛异常。
+ *
+ * V5-2 修复:
+ *   ① 租户过滤键改用 `{ teamId }`（与 withOrgScope 的 TENANT_ALIAS_KEYS 归一化一致），
+ *      不再使用会被当作普通属性的动态键 `{ [teamId]: teamId }`。
+ *   ② 收入节点识别同时兼容 `financialType === 'revenue'` 与 CSV 导入落的
+ *      `total_revenue != null`（含显式 0）。
+ *   ③ CSV 连接器默认写入 `enterprise` 图，哨兵默认读 `default` 图；收入查询合并两图并按 id 去重。
  */
 import type { GraphStoreReader } from '../../../../src/l4/graph-traversal';
 import type { GraphTraversal } from '../../../../src/l4/graph-traversal';
@@ -32,13 +39,44 @@ export interface RevenueOutput {
   computedAt: string;
 }
 
+interface RevenueNode {
+  id: string;
+  type: string;
+  props: Record<string, unknown>;
+}
+
+/** 收入节点判定：既有 financialType 形态 ∪ CSV 导入的 total_revenue（含显式 0） */
+export function isRevenueNode(node: { props: Record<string, unknown> }): boolean {
+  return node.props.financialType === 'revenue' || node.props.total_revenue != null;
+}
+
+/**
+ * 读取租户内 Financial 节点（合并 default 与 CSV 连接器默认 enterprise 图，按 id 去重）。
+ * 经 withOrgScope 包装后，{ teamId } 会被归一化为 { orgId }（租户唯一真源）。
+ */
+export function queryFinancialNodes(store: GraphStoreReader, teamId: string): RevenueNode[] {
+  const seen = new Set<string>();
+  const rows: RevenueNode[] = [];
+  for (const graph of [undefined, 'enterprise'] as const) {
+    const found = graph === undefined
+      ? store.queryNodes('Financial', { teamId })
+      : store.queryNodes('Financial', { teamId }, graph);
+    for (const node of found) {
+      if (seen.has(node.id)) continue;
+      seen.add(node.id);
+      rows.push(node);
+    }
+  }
+  return rows;
+}
+
 export async function computeRevenueGrowth(
   store: GraphStoreReader,
   input: RevenueInput,
 ): Promise<RevenueOutput> {
   const warnings: string[] = [];
   const computedAt = new Date().toISOString();
-  let revenueNodes: Array<{ id: string; type: string; props: Record<string, unknown> }> = [];
+  let revenueNodes: RevenueNode[] = [];
   let hasData = false;
 
   try {
@@ -46,7 +84,7 @@ export async function computeRevenueGrowth(
       try {
         const result = input.traversal.traverse([input.teamId], ['FUNDS', 'OPERATIONAL_EXECUTION']);
         if (result.nodes[0]) {
-          revenueNodes = result.nodes.filter(n => n.props.financialType === 'revenue' || n.props.total_revenue);
+          revenueNodes = result.nodes.filter(isRevenueNode);
           hasData = true;
         }
       } catch (err: unknown) {
@@ -55,9 +93,9 @@ export async function computeRevenueGrowth(
     }
 
     if (!hasData) {
-      const nodes = store.queryNodes('Financial', { [input.teamId]: input.teamId });
+      const nodes = queryFinancialNodes(store, input.teamId);
       if (nodes.length > 0) {
-        revenueNodes = nodes.filter(n => n.props.financialType === 'revenue');
+        revenueNodes = nodes.filter(isRevenueNode);
         hasData = true;
       }
     }

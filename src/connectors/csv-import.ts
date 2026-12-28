@@ -42,10 +42,18 @@ export interface GraphBridgeLike {
 export class CsvImportConnector {
   private graphBridge: GraphBridgeLike;
   private graph: string;
+  private orgId: string | undefined;
 
-  constructor(graphBridge: GraphBridgeLike, graph: string = 'enterprise') {
+  /**
+   * @param graphBridge — 图写入桥
+   * @param graph — 图分区（既有默认 'enterprise' 保持）
+   * @param orgId — 已验签租户；提供时写入每个节点 props.orgId（未提供保持旧行为）
+   */
+  constructor(graphBridge: GraphBridgeLike, graph: string = 'enterprise', orgId?: string) {
     this.graphBridge = graphBridge;
     this.graph = graph;
+    const trimmed = typeof orgId === 'string' ? orgId.trim() : '';
+    this.orgId = trimmed === '' ? undefined : trimmed;
   }
 
   import(filePath: string): ImportResult {
@@ -108,6 +116,7 @@ export class CsvImportConnector {
           description: record.description || '', source: 'csv-import',
           importedAt: new Date().toISOString(),
         };
+        if (this.orgId !== undefined) moneyProps.orgId = this.orgId;
         if (split.field !== null) moneyProps[split.field] = record.amount;
         const nodeId = this.graphBridge.createNode(NodeType.RESOURCE_MONEY, moneyProps, this.graph);
         nodeIds.push(nodeId);

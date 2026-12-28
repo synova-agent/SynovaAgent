@@ -96,14 +96,17 @@ describe('D356 P1-1: degraded 结果不穿过阈值门控', () => {
 
   it('收入计算降级时 revenue-health 不产 critical，改发 degraded 提示', async () => {
     revenueHealthSentinel.manifest = manifestOf('revenue-health');
-    // 复现降级路径: aggregate 的 queryNodes('Financial', {teamId}) 有收入节点（L41 守卫通过），
-    // 但 computeRevenueGrowth 内部查询（filter 键为 teamId 值）失败 → degraded:true, value=0。
-    // 修复前: 降级被 !degraded 静默跳过 → 0 findings（静默降级，铁律 31）→ red
+    // V5-2 兼容更新: computeRevenueGrowth 的租户过滤键已修成 { teamId }（与 aggregate 一致），
+    // 不再能用“filter 键含 teamId 值才失败”的 mock 区分两段查询；改为前两次 Financial 查询
+    //（aggregate 的 default + enterprise 两图合并）成功、compute 内部查询（第 3 次起）抛错，
+    // 仍验证「compute 降级时发 warning 而非 critical」的原判据。
     const revenueNode = { id: 'f1', props: { financialType: 'revenue', amount: 1000 } };
+    let financialCalls = 0;
     const degrading = {
       queryNodes(type: string, filters?: Record<string, unknown>): Array<{ id: string; type: string; props: Record<string, unknown> }> {
         if (type !== 'Financial') return [];
-        if (filters && 'teamId' in filters) return [{ ...revenueNode, type: 'Financial' }];
+        financialCalls += 1;
+        if (financialCalls <= 2) return [{ ...revenueNode, type: 'Financial' }];
         throw new Error('growth compute query failed');
       },
     };

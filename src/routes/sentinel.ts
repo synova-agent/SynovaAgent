@@ -22,6 +22,7 @@ import {
   transitionSentinelTicket,
   getMetricReadings,
   getMetricTrends,
+  runRevenueHealthForOrg,
 } from '../agent/sentinel-service';
 import type { TicketStatus, SentinelTicketTransitionResult } from '../agent/sentinel-service'; // 铁律 39: L1 类型经 L2 出口（L1→L3 直触已被 CI 拦截, 2026-09-06 修复）
 import type { TicketRow } from '../sentinel/runner'; // 类型经 L3 出口（值经 L2；L1→L3 类型引用不违铁律 39 的运行时边界）
@@ -29,7 +30,7 @@ import { getDecisionRecordingSeam, getDecisionLedgerReader } from '../agent/conv
 import type { DecisionInput, DecisionResult } from '../l4/decision-capture';
 import { createLogger } from '@synova/logger';
 import { loadConfig } from '../config';
-import { resolveRequestOrgId, type JwtPayload } from '../middleware/auth';
+import { jwtAuthMiddleware, resolveRequestOrgId, type JwtPayload } from '../middleware/auth';
 
 const log = createLogger('routes/sentinel');
 const router = Router();
@@ -182,6 +183,109 @@ router.get('/metrics/readings', (req: Request, res: Response) => {
     const msg = err instanceof Error ? err.message : String(err);
     log.error({ err: msg }, '[sentinel] 测量值读回失败');
     res.json({ ok: false, degraded: true, count: 0, rows: [], errors: [msg] });
+  }
+});
+
+// ═══ POST /api/sentinel/revenue-health/run — V5-2 租户内真实计算触发 ═══
+//   401 无/无效 JWT（jwtAuthMiddleware；POST 不在白名单）
+//   403 CROSS_ORG_DENIED — body/query orgId 声明与验签身份不一致
+//   400 VALIDATION_ERROR / INVALID_ORG_ID — 未知字段、非对象 body 或 orgId 形态非法
+//   503 SENTINEL_RUN_DB_NOT_WIRED / SENTINEL_REGISTRY_UNAVAILABLE / SENTINEL_RUN_FAILED
+//   200 { ok, degraded, orgId, sentinelId, executed, metrics, metricsWritten, findingsCount, code? }
+//   空数据/单期/写入降级 ⇒ 200 ok=false, degraded=true, code（绝不假成功；不返回原始 CSV）
+
+const ORG_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]{1,63}$/;
+
+router.post('/revenue-health/run', jwtAuthMiddleware, async (req: Request, res: Response) => {
+  try {
+    const rawBody: unknown = req.body;
+    if (rawBody !== undefined && (typeof rawBody !== 'object' || rawBody === null || Array.isArray(rawBody))) {
+      res.status(400).json({ ok: false, code: 'VALIDATION_ERROR', error: '请求体必须是 JSON 对象' });
+      return;
+    }
+    const body = (rawBody ?? {}) as Record<string, unknown>;
+    const unknownBody = Object.keys(body).filter((key) => key !== 'orgId');
+    if (unknownBody.length > 0) {
+      res.status(400).json({ ok: false, code: 'VALIDATION_ERROR', error: '存在未知字段', fields: unknownBody });
+      return;
+    }
+    const unknownQuery = Object.keys(req.query as Record<string, unknown>).filter((key) => key !== 'orgId');
+    if (unknownQuery.length > 0) {
+      res.status(400).json({ ok: false, code: 'VALIDATION_ERROR', error: '存在未知查询参数', fields: unknownQuery });
+      return;
+    }
+    const bodyOrgId = body.orgId;
+    if (bodyOrgId !== undefined && (typeof bodyOrgId !== 'string' || !ORG_ID_PATTERN.test(bodyOrgId))) {
+      res.status(400).json({ ok: false, code: 'INVALID_ORG_ID', error: 'orgId 形态不合法' });
+      return;
+    }
+    const queryOrgId = req.query.orgId;
+    if (queryOrgId !== undefined && (typeof queryOrgId !== 'string' || !ORG_ID_PATTERN.test(queryOrgId))) {
+      res.status(400).json({ ok: false, code: 'INVALID_ORG_ID', error: 'orgId 形态不合法' });
+      return;
+    }
+    let orgId: string | undefined;
+    for (const declared of [bodyOrgId, queryOrgId]) {
+      if (declared === undefined || declared === '') continue;
+      const requestOrg = resolveRequestOrgId(
+        req as Request & { auth?: JwtPayload },
+        declared,
+        loadConfig().orgId,
+      );
+      if (!requestOrg.ok) {
+        log.warn(
+          { code: requestOrg.code, reason: requestOrg.reason, path: req.path },
+          '安全判据: 被拒绝 — 声明 orgId 与组织来源不一致（HTTP 403 fail-closed）',
+        );
+        res.status(403).json({ ok: false, code: requestOrg.code, reason: requestOrg.reason });
+        return;
+      }
+      orgId = requestOrg.orgId;
+    }
+    if (orgId === undefined) {
+      const requestOrg = resolveRequestOrgId(
+        req as Request & { auth?: JwtPayload },
+        undefined,
+        loadConfig().orgId,
+      );
+      if (!requestOrg.ok) {
+        res.status(403).json({ ok: false, code: requestOrg.code, reason: requestOrg.reason });
+        return;
+      }
+      orgId = requestOrg.orgId;
+    }
+    const db = (req.app.locals.orchestration as { db?: unknown } | undefined)?.db;
+    if (!db) {
+      log.warn('[sentinel] revenue-health 触发：db 未注入 — 503 显式降级');
+      res.status(503).json({ ok: false, degraded: true, code: 'SENTINEL_RUN_DB_NOT_WIRED', error: 'orchestration.db 未注入' });
+      return;
+    }
+    const graphStore = (req.app.locals as { graphStore?: unknown }).graphStore;
+    const result = await runRevenueHealthForOrg({ orgId, db, graphStore });
+    const unavailable = result.code === 'SENTINEL_REGISTRY_UNAVAILABLE'
+      || result.code === 'SENTINEL_RUN_DB_NOT_WIRED'
+      || result.code === 'SENTINEL_RUN_GRAPH_UNAVAILABLE'
+      || result.code === 'SENTINEL_RUN_FAILED'
+      || result.code === 'SENTINEL_CHECK_FAILED';
+    res.status(unavailable ? 503 : 200).json({
+      ok: result.ok,
+      degraded: result.degraded,
+      ...(result.code !== undefined ? { code: result.code } : {}),
+      ...(result.error !== undefined ? { error: result.error } : {}),
+      orgId: result.orgId,
+      sentinelId: result.sentinelId,
+      executed: result.executed,
+      metrics: result.metrics,
+      metricsWritten: result.metricsWritten,
+      findingsCount: result.findingsCount,
+      ...(result.warnings !== undefined ? { warnings: result.warnings } : {}),
+      ...(result.errors !== undefined ? { errors: result.errors } : {}),
+      ...(result.checkedAt !== undefined ? { checkedAt: result.checkedAt } : {}),
+    });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    log.error({ err: msg }, '[sentinel] revenue-health 触发失败');
+    res.status(500).json({ ok: false, degraded: true, code: 'SENTINEL_RUN_FAILED', error: msg });
   }
 });
 
