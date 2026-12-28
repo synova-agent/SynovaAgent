@@ -46,6 +46,12 @@ export interface MetricReadingRow {
   is_estimated: number;
   confidence: string;
   degraded: number;
+  /** V5-2：来源/定义可追溯字段（既有表列，向后兼容扩展） */
+  source_id: string | null;
+  evidence_ref: string | null;
+  run_id: string | null;
+  input_digest: string | null;
+  def_version: string | null;
 }
 
 /** 读回结果 —— ok=false 时 errors 必在场 */
@@ -113,7 +119,8 @@ export function listRecentReadings(db: unknown, query: MetricReadingsQuery = {})
     const where = buildWhere(query);
     const limit = typeof query.limit === 'number' && query.limit > 0 ? query.limit : 500;
     const rows = realDb.prepare(
-      `SELECT org_id, metric_id, entity_id, observed_at, value, unit, source_type, is_estimated, confidence, degraded
+      `SELECT org_id, metric_id, entity_id, observed_at, value, unit, source_type, is_estimated, confidence, degraded,
+              source_id, evidence_ref, run_id, input_digest, def_version
        FROM metric_readings WHERE ${where.sql}
        ORDER BY observed_at DESC LIMIT ?`,
     ).all(...where.params, limit) as unknown as MetricReadingRow[];

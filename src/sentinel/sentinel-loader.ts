@@ -396,12 +396,21 @@ export async function registerLoadedSentinels(): Promise<{ registered: number; e
           const checkFn = sentinelObj as {
             check: (store: unknown, teamId: string, traversal?: unknown,
               thresholds?: Record<string, SentinelThresholdPair>) => unknown;
+            checkWithMetrics?: (store: unknown, teamId: string, traversal?: unknown,
+              thresholds?: Record<string, SentinelThresholdPair>) => unknown;
           };
-          const raw = await checkFn.check(store, teamId, traversal, thresholds);
+          // 兼容：声明 checkWithMetrics 的哨兵（如 revenue-health）经此返回 metrics，
+          // 其公开 check() 仍保持旧的 SentinelFinding[] 契约。
+          const raw = typeof checkFn.checkWithMetrics === 'function'
+            ? await checkFn.checkWithMetrics(store, teamId, traversal, thresholds)
+            : await checkFn.check(store, teamId, traversal, thresholds);
           // 兼容两种返回格式: SentinelFinding[] 或 { findings: SentinelFinding[] }
           const findings: SentinelFinding[] = Array.isArray(raw) ? raw : ((raw as Record<string, unknown>)?.findings as SentinelFinding[]) || [];
           // D577 缺陷 C: degraded 传播（aggregate 对象形态返回时），不再硬编码丢失（铁律 31）
           const degraded = !Array.isArray(raw) && (raw as Record<string, unknown>)?.degraded === true;
+          const rawWarnings = !Array.isArray(raw) && Array.isArray((raw as Record<string, unknown>)?.warnings)
+            ? ((raw as Record<string, unknown>).warnings as unknown[]).filter((w): w is string => typeof w === 'string')
+            : [];
           // #1375（A2）：**指标级接线** —— 哨兵只返回结构化 metrics，loader 统一落库
           const metrics: MetricRow[] = Array.isArray(raw)
             ? []
@@ -441,6 +450,7 @@ export async function registerLoadedSentinels(): Promise<{ registered: number; e
           };
           if (metrics.length > 0) result.metrics = metrics;
           if (degraded) result.degraded = true;
+          if (rawWarnings.length > 0) result.warnings = rawWarnings;
           return result;
         },
       });

@@ -87,6 +87,8 @@ export interface SentinelCheckResult {
   error?: string;
   /** 降级标记 (部分数据不可用但仍产出结果) */
   degraded?: boolean;
+  /** 可选：降级/告警原因（由哨兵提供，loader 原样传播；不改变既有调用方） */
+  warnings?: string[];
 }
 
 /**
@@ -98,6 +100,8 @@ export interface SentinelCheckResult {
 export interface SentinelAggregateResult {
   findings: SentinelFinding[];
   degraded?: boolean;
+  /** 可选：降级/告警原因（loader 传播到 SentinelCheckResult.warnings） */
+  warnings?: string[];
   /** #1375（A2）：哨兵只**返回**结构化 metrics，**不碰库**（写库统一在 loader） */
   metrics?: MetricRow[];
 }

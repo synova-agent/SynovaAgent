@@ -8,7 +8,7 @@
  * 铁律 39: L1→L2 ✅ | L2→L3 ✅
  */
 
-import type { SentinelFinding, SentinelCheckResult } from '../sentinel/types';
+import type { Sentinel, SentinelContext, SentinelFinding, SentinelCheckResult } from '../sentinel/types';
 import type { AggregatedSignal } from '../sentinel/signal-aggregator';
 import {
   getGlobalSentinelRunner,
@@ -549,6 +549,212 @@ export function getMetricTrends(db: unknown, query: MetricReadingsQuery = {}): M
  */
 export function createSentinelMetricSink(db: Database): MetricSink {
   return createMetricSink(db);
+}
+
+// ═══ V5-2 租户内 revenue-health 计算触发（L2；不依赖进程内内存 runner）═══
+
+/** 单条已计算指标的落库结果摘要（不返回原始 CSV/输入明细） */
+export interface RevenueHealthMetricOutcome {
+  metricId: string;
+  value: number;
+  written: boolean;
+  degraded: boolean;
+  reason?: string;
+}
+
+/** 租户内 revenue-health 运行结果 */
+export interface RevenueHealthRunResult {
+  ok: boolean;
+  degraded: boolean;
+  code?: string;
+  error?: string;
+  orgId: string;
+  sentinelId: string;
+  executed: boolean;
+  metrics: RevenueHealthMetricOutcome[];
+  metricsWritten: number;
+  findingsCount: number;
+  warnings?: string[];
+  errors?: string[];
+  checkedAt?: string;
+}
+
+export interface RevenueHealthRunInput {
+  orgId: string;
+  db: unknown;
+  graphStore?: unknown;
+}
+
+function isDatabaseHandle(value: unknown): value is Database {
+  return typeof value === 'object' && value !== null
+    && typeof (value as { prepare?: unknown }).prepare === 'function';
+}
+
+interface GraphStoreLike {
+  queryNodes(type: string, filters?: Record<string, unknown>, graph?: string): Array<{
+    id: string; type: string; props: Record<string, unknown>;
+  }>;
+}
+
+function isGraphStoreLike(value: unknown): value is GraphStoreLike {
+  return typeof value === 'object' && value !== null
+    && typeof (value as { queryNodes?: unknown }).queryNodes === 'function';
+}
+
+async function resolveRevenueHealthSentinel(): Promise<{
+  sentinel: Sentinel | null;
+  errors: string[];
+  degraded: boolean;
+}> {
+  try {
+    const { getSentinelRegistry } = await import('../sentinel/registry');
+    const registry = getSentinelRegistry();
+    const existing = registry.get('sentinel-revenue-health');
+    if (existing) return { sentinel: existing, errors: [], degraded: false };
+    const { loadSentinels, registerLoadedSentinels } = await import('../sentinel/sentinel-loader');
+    const loaded = loadSentinels();
+    const registered = await registerLoadedSentinels();
+    const errors = [...loaded.errors, ...registered.errors];
+    const sentinel = registry.get('sentinel-revenue-health') ?? null;
+    if (!sentinel) {
+      log.warn({ errors }, '[runRevenueHealthForOrg] revenue-health 未注册 — degraded');
+      return { sentinel: null, errors: errors.length > 0 ? errors : ['sentinel-revenue-health 未注册'], degraded: true };
+    }
+    return { sentinel, errors, degraded: errors.length > 0 };
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    log.warn({ err: message }, '[runRevenueHealthForOrg] 哨兵 registry 不可用 — degraded');
+    return { sentinel: null, errors: [message], degraded: true };
+  }
+}
+
+/**
+ * 在认证 org 内运行已注册的 revenue-health 哨兵并持久化 metrics 到 metric_readings。
+ *
+ * 契约：
+ *  @input orgId（调用方已按验签身份与声明校验解析出的租户）、db（真实 SQLite 句柄）、
+ *         graphStore（可选真实 GraphStore；缺席时由 db 构造 SqliteGraphStore）
+ *  @output ok/degraded/orgId/sentinelId/metrics/metricsWritten/findingsCount 及可选 code/error/warnings
+ *  @degraded 空数据/单期/缺字段/写入失败/registry 不可用均显式 degraded + code（绝不写假 0 或假成功）
+ *  @authority orgId 只由调用方传入的验签结果决定；本函数不接受 body 自报租户
+ *  @not-here 不依赖 getGlobalSentinelRunner 的内存结果；HTTP 路由与 body 校验在 routes/sentinel.ts
+ */
+export async function runRevenueHealthForOrg(input: RevenueHealthRunInput): Promise<RevenueHealthRunResult> {
+  const orgId = typeof input.orgId === 'string' ? input.orgId.trim() : '';
+  const base: RevenueHealthRunResult = {
+    ok: false,
+    degraded: true,
+    orgId,
+    sentinelId: 'sentinel-revenue-health',
+    executed: false,
+    metrics: [],
+    metricsWritten: 0,
+    findingsCount: 0,
+  };
+  if (orgId === '') {
+    return { ...base, code: 'INVALID_ORG_ID', error: 'orgId 为空' };
+  }
+  if (!isDatabaseHandle(input.db)) {
+    return { ...base, code: 'SENTINEL_RUN_DB_NOT_WIRED', error: '数据库未注入（orchestration.db 缺席）' };
+  }
+  let store: GraphStoreLike;
+  if (isGraphStoreLike(input.graphStore)) {
+    store = input.graphStore;
+  } else {
+    try {
+      const { SqliteGraphStore } = await import('../adapters/sqlite-graph-store');
+      store = new SqliteGraphStore(input.db);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      log.warn({ err: message, orgId }, '[runRevenueHealthForOrg] GraphStore 创建失败 — degraded');
+      return { ...base, code: 'SENTINEL_RUN_GRAPH_UNAVAILABLE', error: message };
+    }
+  }
+  const registration = await resolveRevenueHealthSentinel();
+  if (!registration.sentinel) {
+    return {
+      ...base,
+      code: 'SENTINEL_REGISTRY_UNAVAILABLE',
+      error: 'revenue-health 哨兵不可用',
+      errors: registration.errors,
+    };
+  }
+
+  const writes: RevenueHealthMetricOutcome[] = [];
+  const baseSink = createMetricSink(input.db);
+  const sink: MetricSink = (row) => {
+    const outcome = baseSink(row);
+    writes.push({
+      metricId: row.metricId,
+      value: row.value,
+      written: outcome.written,
+      degraded: outcome.degraded,
+      ...(outcome.reason !== undefined ? { reason: outcome.reason } : {}),
+    });
+    return outcome;
+  };
+  const now = new Date();
+  const context: SentinelContext = {
+    db: store,
+    now,
+    teamId: orgId,
+    metricSink: sink,
+  };
+  let checked: SentinelCheckResult;
+  try {
+    checked = await registration.sentinel.check(context);
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    log.warn({ err: message, orgId }, '[runRevenueHealthForOrg] 哨兵执行异常 — degraded');
+    return { ...base, executed: true, code: 'SENTINEL_RUN_FAILED', error: message };
+  }
+
+  const returnedMetrics = checked.metrics ?? [];
+  const metricsWritten = writes.filter((w) => w.written).length;
+  const metricsAccepted = writes.some((w) => w.written || !w.degraded);
+  const writeDegraded = writes.some((w) => w.degraded);
+  const warnings = checked.warnings ?? [];
+  const degraded = checked.degraded === true || checked.ok === false || writeDegraded || !metricsAccepted;
+  let code: string | undefined;
+  let error: string | undefined;
+  if (checked.ok === false) {
+    code = 'SENTINEL_CHECK_FAILED';
+    error = checked.error ?? '哨兵检查失败';
+  } else if (!metricsAccepted) {
+    if (warnings.some((w) => w.includes('无收入数据'))) {
+      code = 'NO_REVENUE_DATA';
+    } else if (warnings.some((w) => w.includes('单期'))) {
+      code = 'INSUFFICIENT_REVENUE_PERIODS';
+    } else {
+      code = 'NO_REVENUE_METRICS';
+    }
+    error = warnings.length > 0 ? warnings.join('; ') : '未产出有效指标';
+  } else if (writeDegraded) {
+    code = 'METRIC_WRITE_DEGRADED';
+    error = writes.find((w) => w.degraded)?.reason ?? '指标写入降级';
+  }
+
+  return {
+    ok: !degraded,
+    degraded,
+    ...(code !== undefined ? { code } : {}),
+    ...(error !== undefined ? { error } : {}),
+    orgId,
+    sentinelId: 'sentinel-revenue-health',
+    executed: true,
+    metrics: writes.length > 0 ? writes : returnedMetrics.map((m) => ({
+      metricId: m.metricId,
+      value: m.value,
+      written: false,
+      degraded: true,
+      reason: 'metric-sink-not-invoked',
+    })),
+    metricsWritten,
+    findingsCount: checked.findings?.length ?? 0,
+    ...(warnings.length > 0 ? { warnings } : {}),
+    ...(registration.errors.length > 0 ? { errors: registration.errors } : {}),
+    checkedAt: checked.checkedAt ?? now.toISOString(),
+  };
 }
 
 // ═══ 自举（M5 卡1 / #704）—— MCP 启动期装载全部哨兵（46 目录 ＋ 4 内置）═══
