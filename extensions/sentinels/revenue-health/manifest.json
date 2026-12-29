@@ -1,7 +1,7 @@
 {
   "$schema": "https://synova.dev/schemas/sentinel-manifest-v1.json",
   "name": "revenue-health",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "type": "sentinel",
   "displayName": "收入健康哨兵",
   "description": "监控收入质量与客户集中度。输出 Finding: '收入增长放缓（X%），客户集中度 Y%，超出临界阈值 Z%。'",

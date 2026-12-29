@@ -6,6 +6,8 @@ import type { GraphStoreReader, GraphTraversal } from '../../../src/l4/graph-tra
 import { createLogger } from '@synova/logger';
 import {
   computeRevenueGrowth,
+  extractRevenueAmount,
+  extractRevenuePeriod,
   isRevenueNode,
   queryFinancialNodes,
 } from './computes/compute-revenue-growth';
@@ -20,14 +22,20 @@ interface AggregateEvaluation {
   warnings: string[];
 }
 
-/** 以稳定顺序计算已读收入节点的输入摘要（仅节点 id + 数值，不含原始 CSV 文本） */
+/** 以稳定顺序计算已读收入节点的输入摘要（节点 id + 期间 + 数值，不含原始 CSV 文本） */
 function buildInputDigest(revenueNodes: Array<{ id: string; props: Record<string, unknown> }>): string {
   const normalized = revenueNodes
     .map((n) => ({
       id: n.id,
-      amount: Number(n.props.amount) || Number(n.props.total_revenue) || 0,
+      period: extractRevenuePeriod(n),
+      amount: extractRevenueAmount(n),
     }))
-    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    .sort((a, b) => {
+      const pa = a.period ?? '';
+      const pb = b.period ?? '';
+      if (pa !== pb) return pa < pb ? -1 : 1;
+      return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+    });
   return createHash('sha256').update(JSON.stringify(normalized)).digest('hex').slice(0, 16);
 }
 
@@ -44,7 +52,6 @@ async function evaluateRevenueHealth(
   let revenueNodes: Array<{ id: string; type: string; props: Record<string, unknown> }> = [];
   let clientNodes: Array<{ id: string; type: string; props: Record<string, unknown> }> = [];
   let usedTraversal = false;
-  let totalRevenue = 0;
 
   try {
     // 图遍历或旧路径获取节点
@@ -75,7 +82,6 @@ async function evaluateRevenueHealth(
       return { findings: [], metrics: [], degraded: true, warnings: ['无收入数据'] };
     }
 
-    totalRevenue = revenueNodes.reduce((s, n) => s + (Number(n.props.amount) || Number(n.props.total_revenue) || 0), 0);
     const clientCount = clientNodes.length;
     const cr5 = clientCount > 0 ? Math.min(1, clientCount / 5) : 0;
 
@@ -134,13 +140,9 @@ async function evaluateRevenueHealth(
     }
 
     // V5-2：已计算指标（仅在真实两期数据、compute 未降级时产出；不把单期/空数据伪装成 0）
-    const singlePeriod = growthResult.warnings.some((w) => w.includes('仅有单期'));
     if (growthResult.degraded) {
       degraded = true;
       warnings.push(...growthResult.warnings);
-    } else if (revenueNodes.length <= 1 || singlePeriod) {
-      degraded = true;
-      warnings.push('仅有单期收入数据 — 不产出增长率指标（避免把单期当作零增长）');
     } else {
       const inputDigest = buildInputDigest(revenueNodes);
       metrics.push({

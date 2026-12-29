@@ -22,19 +22,20 @@
 2. 收入节点识别同时兼容既有 `financialType === 'revenue'` 与 CSV 导入写入的 `total_revenue != null`（含显式 0）；成本-only 数据不会被误认为收入。
 3. 读取收入节点时合并 `default` 与 CSV 连接器默认的 `enterprise` 图并按节点 id 去重，避免真实 CSV 路径图分区不一致导致空读。
 4. 保持 `revenueHealthSentinel.check()` 旧契约：仍返回 `SentinelFinding[]`。新增 `checkWithMetrics()` 供 loader 调用（返回 `{ findings, metrics, degraded, warnings }`），loader 仅在哨兵声明该方法时优先使用，其他哨兵行为不变。
+5. v2.0.0 口径修正（#635）：按期间（优先 `props.date`，缺省用合法 `props.period`）归并收入，同期间多行求和，期间升序取最新两期 `[上期, 本期]`；`收入增长率 = (本期合计 − 上期合计) / 上期合计`（round4），`收入合计 = 本期合计`；仅一期、上期 ≤ 0、缺期间/非法期间、金额无效/空数据均显式 degraded 且不产出 metrics；显式 0 为合法数值（上期为 0 时增长率不可定义，不写假 0）。
 
 指标产出（仅真实两期收入数据且 compute 未降级时）：
 
 | `metric_id` | 值 | 说明 |
 |---|---|---|
-| `REVENUE-HEALTH-GROWTH` | `computeRevenueGrowth.value`（ratio） | 收入增长率（既有 compute 公式保持） |
-| `REVENUE-HEALTH-TOTAL-REVENUE` | `totalRevenue`（currency） | 租户内收入合计 |
+| `REVENUE-HEALTH-GROWTH` | `computeRevenueGrowth.value`（ratio） | 收入增长率 `(本期合计 − 上期合计) / 上期合计` |
+| `REVENUE-HEALTH-TOTAL-REVENUE` | `totalRevenue`（currency） | 本期收入合计（不是两期相加） |
 
 持久化到既有 `metric_readings`（不改表结构、不新增 migration）：
 
 - `org_id` = 认证租户；`source_type='compute'`；`source_id='sentinel-revenue-health'`；
-- `evidence_ref='sentinel:revenue-health:<metric>:<inputDigest>'`；`input_digest` 为输入节点 id + 数值的 sha256 前 16 位；
-- `run_id` 由 loader 生成；`def_version='revenue-health@1.0.0'`（`<哨兵名>@<manifest 版本>`）；
+- `evidence_ref='sentinel:revenue-health:<metric>:<inputDigest>'`；`input_digest` 为输入节点 id + 期间 + 数值（确定性排序）的 sha256 前 16 位；
+- `run_id` 由 loader 生成；`def_version='revenue-health@2.0.0'`（`<哨兵名>@<manifest 版本>`；旧历史行不回写/不混用）；
 - `observed_at` 为本次计算时间（即计算的 computedAt）；`degraded=0`（R4 三列齐全）。
 - 空数据 / 单期 / 仅成本（缺收入）/ compute 降级：**不写假 0 指标**，显式 `degraded: true` 并带 warnings。
 

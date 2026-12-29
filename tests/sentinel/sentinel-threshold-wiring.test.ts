@@ -57,6 +57,7 @@ describe('D356 P0-1: loader 注册装配路径挂载 manifest', () => {
     expect(cashRunwaySentinel.manifest?.name).toBe('cash-runway');
     expect(cashRunwaySentinel.manifest?.thresholds.cash_runway_months.critical).toBe(6);
     expect(revenueHealthSentinel.manifest?.name).toBe('revenue-health');
+    expect(revenueHealthSentinel.manifest?.version).toBe('2.0.0');
     expect(revenueHealthSentinel.manifest?.thresholds.revenue_growth.critical).toBe(-0.05);
   });
 
@@ -136,6 +137,24 @@ describe('D356 回归: 正常数据仍按阈值产出 finding', () => {
     expect(findings.some(f => f.id === 'ar_critical')).toBe(true);
     expect(findings.some(f => f.id === 'cr_runway_degraded')).toBe(false);
     expect(findings.some(f => f.id === 'cr_overdue_degraded')).toBe(false);
+  });
+
+  it('revenue-health v2: 负增长 -0.9 触发 critical（方向正确），正增长不触发', async () => {
+    revenueHealthSentinel.manifest = manifestOf('revenue-health');
+    const declining = storeWith([
+      { id: 'jan', props: { financialType: 'revenue', amount: 50000, date: '2026-01-15' } },
+      { id: 'feb', props: { financialType: 'revenue', amount: 5000, date: '2026-02-15' } },
+    ]);
+    const declineFindings = await revenueHealthSentinel.check(declining, 't1');
+    expect(declineFindings.some(f => f.id === 'rev_growth_critical' && f.severity === 'critical')).toBe(true);
+
+    const growing = storeWith([
+      { id: 'jan', props: { financialType: 'revenue', amount: 100000, date: '2026-01-15' } },
+      { id: 'feb', props: { financialType: 'revenue', amount: 150000, date: '2026-02-15' } },
+    ]);
+    const growFindings = await revenueHealthSentinel.check(growing, 't1');
+    expect(growFindings.filter(f => f.severity === 'critical')).toHaveLength(0);
+    expect(growFindings.some(f => f.id === 'rev_growth_warning')).toBe(false);
   });
 
   it('正常区间数据不产 finding（阈值判断未被破坏）', async () => {
