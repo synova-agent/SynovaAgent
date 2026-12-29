@@ -8,7 +8,7 @@
  *       input: { teamId, traversal? }
  * 输出(正常): { value: number(增长率, 可正可负), totalRevenue: 本期合计,
  *               previousRevenue: 上期合计, confidence:'high',
- *               evidence:['当期(期间): N', '上期(期间): N'], degraded:false, warnings:[], computedAt }
+ *               evidence:['当期: N', '上期: N'], degraded:false, warnings:[], computedAt }
  * 输出(降级): { value:0, totalRevenue:0, previousRevenue:0, confidence:'low', degraded:true,
  *               warnings:['无收入数据'|'仅有单期收入数据'|'上期收入...'|'缺少有效期间'|'金额无效'|'图遍历失败'] }
  *
@@ -228,7 +228,7 @@ export async function computeRevenueGrowth(
       totalRevenue: current,
       previousRevenue: previous,
       confidence: 'high',
-      evidence: [`当期(${currentPeriod}): ${current}`, `上期(${previousPeriod}): ${previous}`],
+      evidence: [`当期: ${current}`, `上期: ${previous}`],
       degraded: false,
       warnings,
       computedAt,
