@@ -7,9 +7,13 @@
  *   3. D803 切片② 正常面: 上传形态（financialType='erp-standard' + total_revenue）必须被吃到
  *      —— 回归守卫，防 `financialType === 'revenue'` 硬编码值域断裂复发（K3 断裂②同构）
  *   4. D803 边界面: total_revenue 显式 0 仍算有收入数据（0 是合法营收值，不判空）
+ *   5. v2.0.0 口径: 两期增长 (本期-上期)/上期、合计=本期；单期显式 degraded 不产 metrics；
+ *      -0.9 负增长触发 critical（方向正确），正增长不误触发 critical/warning。
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
 import { revenueHealthSentinel } from '../../extensions/sentinels/revenue-health/aggregate';
+import { loadSentinels } from '../../src/sentinel/sentinel-loader';
+import type { SentinelManifest } from '../../src/sentinel/sentinel-loader';
 import type { GraphStoreReader } from '../../src/l4/graph-traversal';
 
 type Node = { id: string; type: string; props: Record<string, unknown> };
@@ -20,6 +24,13 @@ function createStore(byType: Record<string, Node[]> = {}): GraphStoreReader {
     queryEdges: () => [],
     getNode: () => null,
   };
+}
+
+function manifestOf(name: string): SentinelManifest {
+  const { sentinels } = loadSentinels();
+  const found = sentinels.find((s) => s.manifest.name === name);
+  if (!found) throw new Error(`manifest 未找到: ${name}`);
+  return found.manifest;
 }
 
 const emptyStore = createStore();
@@ -35,6 +46,10 @@ function countingStore(store: GraphStoreReader, counter: { client: number }): Gr
     getNode: () => null,
   };
 }
+
+afterEach(() => {
+  revenueHealthSentinel.manifest = null;
+});
 
 describe('revenue-health sentinel', () => {
   it('有 check 方法', () => { expect(typeof revenueHealthSentinel.check).toBe('function'); });
@@ -72,5 +87,59 @@ describe('revenue-health sentinel', () => {
 
     // 真值判断（n.props.total_revenue）会让显式 0 判空 → counter.client=0；`!= null` 不会
     expect(counter.client).toBe(1);
+  });
+
+  it('v2: 两期 100000→150000 产出 growth=0.5 与 total=150000 指标', async () => {
+    const store = createStore({
+      Financial: [
+        { id: 'jan', type: 'Financial', props: { financialType: 'revenue', amount: 100000, date: '2026-01-15' } },
+        { id: 'feb', type: 'Financial', props: { financialType: 'revenue', amount: 150000, date: '2026-02-15' } },
+      ],
+    });
+
+    const result = await revenueHealthSentinel.checkWithMetrics(store, 'team1');
+    expect(result.degraded).toBe(false);
+    const growth = result.metrics?.find((m) => m.metricId === 'REVENUE-HEALTH-GROWTH');
+    const total = result.metrics?.find((m) => m.metricId === 'REVENUE-HEALTH-TOTAL-REVENUE');
+    expect(growth?.value).toBe(0.5);
+    expect(total?.value).toBe(150000);
+  });
+
+  it('v2: 单期显式 degraded 且不产出 growth/total metrics', async () => {
+    const store = createStore({
+      Financial: [
+        { id: 'jan', type: 'Financial', props: { financialType: 'revenue', amount: 100000, date: '2026-01-15' } },
+      ],
+    });
+
+    const result = await revenueHealthSentinel.checkWithMetrics(store, 'team1');
+    expect(result.degraded).toBe(true);
+    expect(result.metrics).toHaveLength(0);
+    expect(result.warnings?.some((w) => w.includes('单期'))).toBe(true);
+  });
+
+  it('v2: 负增长 -0.9 触发 critical（方向正确）；正增长 0.5 不误触发', async () => {
+    revenueHealthSentinel.manifest = manifestOf('revenue-health');
+
+    const declining = createStore({
+      Financial: [
+        { id: 'jan', type: 'Financial', props: { financialType: 'revenue', amount: 50000, date: '2026-01-15' } },
+        { id: 'feb', type: 'Financial', props: { financialType: 'revenue', amount: 5000, date: '2026-02-15' } },
+      ],
+    });
+    const declineFindings = await revenueHealthSentinel.check(declining, 'team1');
+    const critical = declineFindings.find((f) => f.id === 'rev_growth_critical');
+    expect(critical?.severity).toBe('critical');
+    expect(critical?.description).toContain('-90.0%');
+
+    const growing = createStore({
+      Financial: [
+        { id: 'jan', type: 'Financial', props: { financialType: 'revenue', amount: 100000, date: '2026-01-15' } },
+        { id: 'feb', type: 'Financial', props: { financialType: 'revenue', amount: 150000, date: '2026-02-15' } },
+      ],
+    });
+    const growFindings = await revenueHealthSentinel.check(growing, 'team1');
+    expect(growFindings.some((f) => f.id === 'rev_growth_critical')).toBe(false);
+    expect(growFindings.some((f) => f.id === 'rev_growth_warning')).toBe(false);
   });
 });

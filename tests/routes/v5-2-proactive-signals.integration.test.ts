@@ -318,12 +318,12 @@ describe('A2 revenue-health 真实租户内计算与 metric_readings 持久化',
       expect(row.evidence_ref).toBeTruthy();
       expect(row.run_id).toBeTruthy();
       expect(row.input_digest).toBeTruthy();
-      expect(row.def_version).toBe('revenue-health@1.0.0');
+      expect(row.def_version).toBe('revenue-health@2.0.0');
       expect(row.observed_at).toBeTruthy();
     }
     const growth = rows.find((r) => r.metric_id === 'REVENUE-HEALTH-GROWTH');
-    expect(growth?.value).toBeCloseTo(1.5, 6);
-    expect(rows.find((r) => r.metric_id === 'REVENUE-HEALTH-TOTAL-REVENUE')?.value).toBe(250000);
+    expect(growth?.value).toBeCloseTo(0.5, 6);
+    expect(rows.find((r) => r.metric_id === 'REVENUE-HEALTH-TOTAL-REVENUE')?.value).toBe(150000);
     // 没有为另一租户写出任何行
     const otherRows = db.prepare('SELECT COUNT(*) AS n FROM metric_readings WHERE org_id = ?').get('org-other') as { n: number };
     expect(otherRows.n).toBe(0);
@@ -344,7 +344,8 @@ describe('A2 revenue-health 真实租户内计算与 metric_readings 持久化',
     expect(otherMetricRows.length).toBeGreaterThanOrEqual(2);
     expect(otherMetricRows.every((r) => r.org_id === 'org-other')).toBe(true);
     expect(otherMetricRows.every((r) => r.degraded === 0)).toBe(true);
-    expect(otherMetricRows.find((r) => r.metric_id === 'REVENUE-HEALTH-TOTAL-REVENUE')?.value).toBe(16);
+    expect(otherMetricRows.find((r) => r.metric_id === 'REVENUE-HEALTH-TOTAL-REVENUE')?.value).toBe(9);
+    expect(otherMetricRows.find((r) => r.metric_id === 'REVENUE-HEALTH-GROWTH')?.value).toBeCloseTo(0.2857, 4);
   });
 
   it('空数据/单期/仅有成本字段：显式 degraded，不写假 0 指标', async () => {
@@ -384,18 +385,33 @@ describe('A2 revenue-health 真实租户内计算与 metric_readings 持久化',
     expect((db.prepare('SELECT COUNT(*) AS n FROM metric_readings WHERE org_id = ?').get('org-cost') as { n: number }).n).toBe(0);
   });
 
-  it('既有 financialType=revenue + amount 形态仍可计算（旧数据兼容）', async () => {
+  it('既有 financialType=revenue + amount 形态仍可计算（旧数据兼容，需带期间）', async () => {
     const { db, store } = createDb();
     await registerLoadedSentinels();
-    store.createNode('Financial', { orgId: 'org-legacy', financialType: 'revenue', amount: 1000 });
-    store.createNode('Financial', { orgId: 'org-legacy', financialType: 'revenue', amount: 2000 });
+    store.createNode('Financial', { orgId: 'org-legacy', financialType: 'revenue', amount: 1000, period: '2026-01' });
+    store.createNode('Financial', { orgId: 'org-legacy', financialType: 'revenue', amount: 2000, period: '2026-02' });
     const sentinel = getSentinelRegistry().get('sentinel-revenue-health')!;
     const result = await sentinel.check({
       db: store, teamId: 'org-legacy', metricSink: createMetricSink(db), now: new Date(),
     });
     expect(result.ok).toBe(true);
     expect(result.degraded).not.toBe(true);
-    expect((result.metrics ?? []).some((m) => m.metricId === 'REVENUE-HEALTH-TOTAL-REVENUE' && m.value === 3000)).toBe(true);
+    expect((result.metrics ?? []).some((m) => m.metricId === 'REVENUE-HEALTH-TOTAL-REVENUE' && m.value === 2000)).toBe(true);
+    expect((result.metrics ?? []).some((m) => m.metricId === 'REVENUE-HEALTH-GROWTH' && m.value === 1)).toBe(true);
+  });
+
+  it('旧数据缺 period/date → 显式 degraded，不产出指标（v2 不猜期间）', async () => {
+    const { db, store } = createDb();
+    await registerLoadedSentinels();
+    store.createNode('Financial', { orgId: 'org-noperiod', financialType: 'revenue', amount: 1000 });
+    store.createNode('Financial', { orgId: 'org-noperiod', financialType: 'revenue', amount: 2000 });
+    const sentinel = getSentinelRegistry().get('sentinel-revenue-health')!;
+    const result = await sentinel.check({
+      db: store, teamId: 'org-noperiod', metricSink: createMetricSink(db), now: new Date(),
+    });
+    expect(result.degraded).toBe(true);
+    expect(result.metrics ?? []).toHaveLength(0);
+    expect((db.prepare('SELECT COUNT(*) AS n FROM metric_readings WHERE org_id = ?').get('org-noperiod') as { n: number }).n).toBe(0);
   });
 });
 
@@ -432,10 +448,10 @@ describe('A3 授权只读接口（真实路由 + 认证 org 过滤 + 兼容扩�
       expect(typeof row.evidence_ref).toBe('string');
       expect(typeof row.run_id).toBe('string');
       expect(typeof row.input_digest).toBe('string');
-      expect(row.def_version).toBe('revenue-health@1.0.0');
+      expect(row.def_version).toBe('revenue-health@2.0.0');
       expect(row.degraded).toBe(0);
     }
-    expect(rowsA.find((r) => r.metric_id === 'REVENUE-HEALTH-GROWTH')?.value).toBeCloseTo(1.5, 6);
+    expect(rowsA.find((r) => r.metric_id === 'REVENUE-HEALTH-GROWTH')?.value).toBeCloseTo(0.5, 6);
     // 不泄漏原始 CSV / description / Secret
     expect(readA.text).not.toContain('RAW_SECRET_SHOULD_NOT_LEAK');
     expect(readA.text).not.toContain('description');
@@ -447,7 +463,7 @@ describe('A3 授权只读接口（真实路由 + 认证 org 过滤 + 兼容扩�
     const rowsB = readB.json.rows as Array<Record<string, unknown>>;
     expect(rowsB.length).toBe(2);
     expect(rowsB.every((r) => r.org_id === 'org-b')).toBe(true);
-    expect(rowsB.find((r) => r.metric_id === 'REVENUE-HEALTH-GROWTH')?.value).toBeCloseTo(1.25, 6);
+    expect(rowsB.find((r) => r.metric_id === 'REVENUE-HEALTH-GROWTH')?.value).toBeCloseTo(0.25, 6);
 
     // 跨 org 声明拒绝
     const cross = await http(ctx, 'GET', '/api/sentinel/metrics/readings?orgId=org-b&days=1', tokenFor('org-a'));
@@ -608,7 +624,7 @@ describe('A4 租户内计算触发入口（JWT + 身份租户 + 真实运行落�
     expect(rows).toHaveLength(2);
     expect(rows.every((r) => r.org_id === 'org-a')).toBe(true);
     expect(rows.every((r) => r.degraded === 0)).toBe(true);
-    expect(rows.every((r) => r.source_id === 'sentinel-revenue-health' && r.evidence_ref && r.run_id && r.input_digest && r.def_version === 'revenue-health@1.0.0')).toBe(true);
+    expect(rows.every((r) => r.source_id === 'sentinel-revenue-health' && r.evidence_ref && r.run_id && r.input_digest && r.def_version === 'revenue-health@2.0.0')).toBe(true);
 
     // 另一租户未被触发/写入
     expect((db.prepare('SELECT COUNT(*) AS n FROM metric_readings WHERE org_id = ?').get('org-b') as { n: number }).n).toBe(0);
