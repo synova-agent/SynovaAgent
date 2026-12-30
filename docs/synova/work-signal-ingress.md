@@ -26,17 +26,18 @@
 
 ```bash
 # 1) 初始化（幂等；不自动授权）
-npm run work-signals -- sources init --data-dir <dataDir> [--tenant-id <tenant>]
+node --import tsx src/work-signals/cli.ts sources init --data-dir <dataDir> [--tenant-id <tenant>]
 # 2) 显式授权/暂停/恢复/撤销（幂等；仅本地 CLI，无 HTTP 写 API）
-npm run work-signals -- sources authorize --data-dir <dataDir> --instance-id <instanceId>
-npm run work-signals -- sources pause     --data-dir <dataDir> --instance-id <instanceId>
-npm run work-signals -- sources resume    --data-dir <dataDir> --instance-id <instanceId>
-npm run work-signals -- sources revoke    --data-dir <dataDir> --instance-id <instanceId>
-npm run work-signals -- sources list      --data-dir <dataDir>
+node --import tsx src/work-signals/cli.ts sources authorize --data-dir <dataDir> --instance-id <instanceId>
+node --import tsx src/work-signals/cli.ts sources pause     --data-dir <dataDir> --instance-id <instanceId>
+node --import tsx src/work-signals/cli.ts sources resume    --data-dir <dataDir> --instance-id <instanceId>
+node --import tsx src/work-signals/cli.ts sources revoke    --data-dir <dataDir> --instance-id <instanceId>
+node --import tsx src/work-signals/cli.ts sources list      --data-dir <dataDir>
 # 3) 启动独立 loopback 服务（端口缺省 3107；--port 0 由内核分配并输出实际端口）
-npm run work-signals -- serve --data-dir <dataDir> --port <n> --env-path <repo外0600文件>
+node --import tsx src/work-signals/cli.ts serve --data-dir <dataDir> --port <n> --env-path <repo外0600文件>
 ```
 
+- 说明：`package.json` 未改——Synova `core-gates` 将 `package.json` 列为受信 CI 输入，任何变更都会触发 `core-trusted-input-changed`（cannot judge），因此本模块通过 `node --import tsx src/work-signals/cli.ts ...` 直接调用（与 npm script 等价）；如需 `npm run work-signals` 别名，由 CTO 在 CI 受信输入流程外另行登记。
 - 启动成功只输出一行：`READY http://127.0.0.1:<port>`；`SIGINT`/`SIGTERM` 干净退出。
 - 命令参数示例使用 `--env-path <path>`（指向外部 0600 env 文件）。**口径微调说明**：Node 20.6+/22 运行时本身会在任意位置识别 `--env-file` 并读取该文件（缺失时由 Node 直接报错并打印路径），为避免运行时抢先处理与错误文案失控，CLI 推荐旗标命名为 `--env-path`；同时兼容别名 `--env-file`（文件存在时可用，缺失时由 Node 抢先报错；安全性/校验语义一致）。env 文件约束与 DEV DOC 冻结口径完全一致。
 - 失败统一 `ERROR <安全码>` 到 stderr、非零退出；不打印 path/值/内容。
