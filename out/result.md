@@ -20,11 +20,13 @@
 3. 401 额外返回 `WWW-Authenticate: Bearer realm="synova-work-signals", scope="worksignals:read"`（安全固定头，无内容泄漏）。
 4. strict 0600/0700 权限检查仅在 POSIX 强制；Windows 无 POSIX mode 语义，依赖本机账户/OS ACL（已按平台条件兼容并保留 POSIX 全部断言）。
 5. `package.json` 未改：CI 首轮 `core-gates / core (pull_request_target)` 因 `package.json` 属受信 CI 输入而 `cannot judge: core-trusted-input-changed`（exit 2）；已恢复 `package.json` 至基线，剔除 npm script（不属必需交付），CLI 通过 `node --import tsx src/work-signals/cli.ts` 调用。
+6. 新模块不直取系统时钟：`cli.ts`/`service.ts` 改用共享 `src/services/clock.ts` 的 `systemClock`（CI 第二轮 `tests/contract/time-injection.test.ts` 棘轮发现新文件直取 `new Date()`；已改为注入 clock 并本地复跑通过）。
 
 ## 验证（实际执行）
 
 - `npx tsc --noEmit`（本地 `./node_modules/.bin/tsc --noEmit`）→ exit 0
 - `npx vitest run tests/work-signals` → 9 files / 70 tests 全部通过
+- `npx vitest run tests/contract/time-injection.test.ts` → 10 tests 通过（新模块零直取系统时钟，使用共享 `systemClock` 注入）
 - `bash scripts/check-architecture.sh` → exit 0
 - `bash scripts/check-secrets.sh` → exit 0
 - `bash scripts/doc-system/doc-registry-gate.sh` → exit 0（新文档已登记）
