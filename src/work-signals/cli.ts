@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { systemClock } from '../services/clock';
 import { loadEnvFile } from './env';
 import { safeCode } from './errors';
 import { startWorkSignalServer } from './service';
@@ -137,7 +138,7 @@ function runAdmin(args: string[]): number {
     assertOnlyFlags(flags, ['data-dir', 'tenant-id']);
     const dataDir = requireFlag(flags, 'data-dir');
     const tenantId = flags['tenant-id'] ?? null;
-    const now = new Date().toISOString();
+    const now = systemClock.nowIso();
     const result = initSourcesState(dataDir, tenantId, now);
     writeJson({
       ok: true,
@@ -160,7 +161,7 @@ function runAdmin(args: string[]): number {
     assertOnlyFlags(flags, ['data-dir', 'instance-id']);
     const dataDir = requireFlag(flags, 'data-dir');
     const instanceId = requireFlag(flags, 'instance-id');
-    const now = new Date().toISOString();
+    const now = systemClock.nowIso();
     const next = mutateSourceState(dataDir, instanceId, action, now);
     const updated = next.sources.find((s) => s.instanceId === instanceId);
     if (!updated) throw new Error('instance_not_found');

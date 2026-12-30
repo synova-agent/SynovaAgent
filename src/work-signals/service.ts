@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import http from 'node:http';
+import { systemClock } from '../services/clock';
 import { CredentialsError, StateError, WorkSignalError, safeCode } from './errors';
 import { decodeCursor, encodeCursor, compareCursorKey, CursorInvalidError } from './cursor';
 import type { CursorKey } from './cursor';
@@ -253,7 +254,7 @@ async function handleEvents(
   runtime: ServiceRuntime,
   log: (entry: SafeLogEntry) => void,
 ): Promise<void> {
-  const now = options.now ?? (() => new Date());
+  const now = options.now ?? (() => new Date(systemClock.now()));
   const params = parseQuery(url, ALLOWED_EVENT_PARAMS);
   if (params === null) {
     sendError(res, 400, 'invalid_query');
