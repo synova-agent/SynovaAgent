@@ -2294,3 +2294,9 @@ documents:
     status: active
     owner: P4
     note: "#1551 原型期最小工程流程与 DEV DOC v5：受保护路径豁免登记件（.dsh/skills/**、tests/control-tower/**、.gitea/protected-files.txt、豁免文件自覆盖）；本 PR 只改 AGENTS 主路径口径与模板/表单/预设，不改 pre-commit-check.sh、不改/删 check-merge-conditions.sh（按 CTO v1.1 定序裁定，Issue #1551 评论 15799）。"
+  - id: DOC-647-01
+    type: devdoc
+    path: docs/synova/work-signal-ingress.md
+    status: active
+    owner: CTO
+    note: "#647 受管只读工作信号入口（QQ/163 邮箱 + Gitea synova-agent/COS PR 评论）API/字段/游标/admin/env/只读边界与 T4 约束文档；随实现交付。"
