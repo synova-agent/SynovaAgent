@@ -22,7 +22,8 @@
    - `tests/runtime/synova-runtime-baseline.test.ts` 用真实 esbuild 单文件 bundle 导入 `sidecar.ts`
      验证不再被 CLI 抢占，并覆盖 env 白名单、日志解析与脱敏契约。
 4. **基线证据**：`out/synova-runtime-baseline-1a/runtime-baseline.json`、脱敏日志、构建/测试/diff-check
-   原始输出与 `receipt.md` 六字段回执；任务结果摘要见 `out/result.md`。
+   原始输出与 `receipt.md` 六字段回执（本片结果只保存在 `out/synova-runtime-baseline-1a/**`；
+   `out/result.md` 保持基线内容，不属本片写集）。
 
 ## 2. 如何复跑
 
@@ -110,6 +111,12 @@ backup API），**不是**直接 `cp` 活跃 DB；恢复是把该一致性备份
   存在角色/org 相关风险，不能直接作为客户生产注册入口；需后续受控邀请注册/身份治理切片。
 - **未关闭事项**：SF-01–SF-08 未全部关闭；不证明多用户邀请注册、任务/工作流、真实模型/LLM 对话、
   真实客户数据、生产 IAM/SSO/DPA、部署或 G2–G4。
+- **CI 门禁阻塞（写集外既有问题，未绕过）**：首轮 exact-head `core-gates / core (pull_request_target)`
+  （run 6656 / job 8664）步骤 0–8（类型/构建/Secrets/workflow 配对反例等）通过，步骤 9 在
+  `tests/contract/` 阶段失败：既有 `tests/contract/known-divergences.yaml` 与 `known-red.yaml`
+  的 `expiry: 2026-12-31` 在 runner 日期 2027-01-01 已过期（`REGISTRY_LEDGER_EXPIRED`），
+  2 files / 5 tests 失败、87 passed。该目录与登记表不在本片写集，未延长/弱化/修改，未绕过 CI；
+  CI 阻塞待 CTO/创始人决定另开切片修复过期登记或处置，当前不得合并、不宣称生产/多用户/任务工作流。
 - 本片未改 COS/A+ 合同、A+ allowlist、Synova 路由/认证/企业存储/打包器/CI/依赖/真实 DB/凭据。
 
 ## 5. 与任务写集边界
@@ -117,10 +124,10 @@ backup API），**不是**直接 `cp` 活跃 DB；恢复是把该一致性备份
 允许并实际改动：`src/runtime/dsh/sidecar.ts`（仅 CLI 直接执行判定 + 最小导出纯函数）、
 `tests/runtime/dsh/sidecar.test.ts`（追加回归）、新增 `tests/runtime/synova-runtime-baseline.test.ts`、
 新增 `scripts/deploy/synova-runtime-baseline.mjs`、新增 `docs/synova/deployment/RUNTIME-BASELINE-1A.md`、
-新增 `out/synova-runtime-baseline-1a/**`、更新 `out/result.md`。
+新增 `out/synova-runtime-baseline-1a/**`。`out/result.md` 不属本片 §4 写集，保持基线内容未改。
 
 未改：`src/routes/**`、`src/deploy/**`、`src/sentinel/**`、`extensions/**`、`packages/**`、`electron/**`、
-`scripts/desktop/**`、其它 `scripts/**`、`contracts/**`、`.gitea/**`、根 `package.json`/lockfile/依赖、
+`scripts/desktop/**`、其它 `scripts/**`、`contracts/**`、`tests/contract/**`、`.gitea/**`、根 `package.json`/lockfile/依赖、
 DSH/vendor、`products/companyos`、COS 仓库、配置/真实 DB/凭据。
 
 ## 6. 回滚

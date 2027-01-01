@@ -11,11 +11,10 @@
 | `tests/runtime/dsh/sidecar.test.ts:13-14, 99-121` | 追加 3 条直接执行判定回归（source/compiled sidecar=true，`backend.mjs` 自相等=false，缺失/非法 URL=false）；旧测试未删弱。 |
 | `tests/runtime/synova-runtime-baseline.test.ts`（新增 180 行） | 5 条测试：真实 esbuild 单文件 bundle 导入 `sidecar.ts` 回归、基线子进程 env 白名单（不继承 DEV_MODE/dev-admin/LLM keys/外层密钥，npm offline + 代理兜底）、日志解析统计、脱敏/泄漏扫描、脚本契约。 |
 | `scripts/deploy/synova-runtime-baseline.mjs`（新增 910 行） | 隔离基线脚本：默认清理 `dist/` → `npm run build`；分别跑生产入口与源入口：0700 临时 data/home/backup/restore dir、动态 loopback 端口、非 dev、无 LLM key、临时随机 JWT/master key；验证 `/health`、`/api/status`、`/api/healthz`、无/错 Bearer 401、合成管理员注册/登录/成员读回、同 data dir 重启、SQLite `db.backup()` + `PRAGMA integrity_check` + 新目录恢复读回、SIGTERM 优雅退出与临时目录清理、直接 sidecar CLI 行为不变；显式记录生产 bundle sentinel 降级；三态退出码 0/1/2；全程脱敏与泄漏扫描。 |
-| `docs/synova/deployment/RUNTIME-BASELINE-1A.md`（新增 129 行） | 启动/复跑配方、实测结果、已修/未修边界、已知阻塞与回滚。 |
-| `out/synova-runtime-baseline-1a/**` | 脱敏 JSON（`runtime-baseline.json`）、各阶段原始脱敏日志、`build-output.log`、`lint-output.log`、`vitest-runtime.log`、`vitest-runtime-all-dsh.log`、`core-tests-manual.log`、`diff-check.log`、本回执。 |
-| `out/result.md` | 本任务结果摘要。 |
+| `docs/synova/deployment/RUNTIME-BASELINE-1A.md`（新增 136 行） | 启动/复跑配方、实测结果、已修/未修边界、已知阻塞（含写集外过期登记表导致的 CI 阻塞）与回滚。 |
+| `out/synova-runtime-baseline-1a/**` | 脱敏 JSON（`runtime-baseline.json`）、各阶段原始脱敏日志、`build-output.log`、`lint-output.log`、`vitest-runtime.log`、`vitest-runtime-all-dsh.log`、`core-tests-manual.log`、`diff-check.log`、本回执（本片结果只保存在此目录）。 |
 
-未改（符合 §4 禁止项）：`src/routes/**`、`src/deploy/**`、`src/sentinel/**`、`extensions/**`、`packages/**`、`electron/**`、`scripts/desktop/**`、其它 `scripts/**`、`contracts/**`、`.gitea/**`、根 `package.json`/lockfile/依赖、DSH/vendor、`products/companyos`、COS 仓库、配置/真实 DB/凭据、`docs/authority/DOCS-REGISTRY.yaml`（不在写集）。
+未改（符合 §4 禁止项）：`src/routes/**`、`src/deploy/**`、`src/sentinel/**`、`extensions/**`、`packages/**`、`electron/**`、`scripts/desktop/**`、其它 `scripts/**`、`contracts/**`、`tests/contract/**`、`.gitea/**`、根 `package.json`/lockfile/依赖、DSH/vendor、`products/companyos`、COS 仓库、配置/真实 DB/凭据、`docs/authority/DOCS-REGISTRY.yaml`（不在写集）。`out/result.md` 已按技术评审意见回退至基线 `3e072312` 内容（不属本片 §4 写集，本片结果不再写入该文件）。
 
 ## 2. A 表原始输出（摘要，完整证据见 `runtime-baseline.json` 与各 `.log`）
 
@@ -50,13 +49,15 @@
   - `npx vitest run tests/runtime/dsh/sidecar.test.ts tests/runtime/dsh/sidecar-lifecycle.test.ts tests/runtime/synova-runtime-baseline.test.ts` → **3 files passed, 23 tests passed**（`vitest-runtime.log`）。
   - `git diff --cached --check` → exit 0、无输出（`diff-check.log`）。
   - 完整 `tests/runtime/dsh/` 扫描（`vitest-runtime-all-dsh.log`）：23 文件通过 / 1 文件失败（`domain-context-scan.test.ts`，在 `enterprise-scan/preflight.ts` 报「授权根本身是链接或发生规范化变化」，与本片改动的 `sidecar.ts`/测试/脚本无关；其余 176 测试通过、40 既有 skipped）。
-  - 本地 `bash scripts/ci/core-tests.sh --event manual`（`core-tests-manual.log`）→ exit 1：`tests/contract/storage-backend.conformance.test.ts` 与 `tests/contract/conformance/meta.test.ts` 因既有登记表 `tests/contract/known-divergences.yaml` / `known-red.yaml` 的 `expiry: 2026-12-31` 在系统日期 **2027-01-01** 已过期（`REGISTRY_LEDGER_EXPIRED`），5 条 contract 测试失败；其余 87 通过。两清单及 `tests/contract/**` 不在本片写集，未修改；权威 CI 结果以 PR exact-head 的 `core-gates / core (pull_request_target)` context 为准。
+  - 本地 `bash scripts/ci/core-tests.sh --event manual`（`core-tests-manual.log`）→ exit 1：`tests/contract/storage-backend.conformance.test.ts` 与 `tests/contract/conformance/meta.test.ts` 因既有登记表 `tests/contract/known-divergences.yaml` / `known-red.yaml` 的 `expiry: 2026-12-31` 在系统日期 **2027-01-01** 已过期（`REGISTRY_LEDGER_EXPIRED`），5 条 contract 测试失败；其余 87 通过。两清单及 `tests/contract/**` 不在本片写集，未修改。
+  - **exact-head CI（首轮 a804001f0fc320a29d77fd6be235d96cd5485287，run 6656 / job 8664）**：步骤 0–8（工作区/预检/npm ci/工具链/类型/构建/Secrets/workflow 配对反例）全部 success；步骤 9「实际核心测试」在 `tests/contract/` 阶段因上述既有过期登记表失败（`Test Files 2 failed | 9 passed (11)`、`Tests 5 failed | 87 passed (92)`、`CORE-TESTS RESULT rc=1 contract_passed=87 ... reason=contract-zero-assertions`），affected tests 未执行。未延长/弱化登记表、未修改 `tests/contract/**`、未绕过 CI；按技术评审意见停在既有 CI 门禁阻塞点，等待 CTO/创始人决定。
 
 ## 3. 与 DEV DOC 偏差
 
 - 无功能性偏差；所有实现改动在 §4 写集内，未修改企业/邀请存储、认证/注册/路由、打包器、sentinel、DSH sidecar 生命周期、CI/依赖/合同/A+。
 - 依验收「无 LLM/外网」要求，基线脚本对既有启动期 MCP bridge 的 `npx -y` 增加**子进程离线/代理封锁**（`npm_config_offline=true` + 隔离空 cache + 本机不可达代理），不修改产品代码。
 - `README.md` 未改（DEV DOC 标注「如需」；文档入口已在本片专用部署文档内）。
+- 技术评审 REQUEST_CHANGES 意见已执行：`out/result.md` 回退至基线 `3e072312` 内容（V5 §4 写集不包含该文件），本片结果仅保留在 `out/synova-runtime-baseline-1a/**`（含本 `receipt.md`）；保留 sidecar 修复、测试、脚本与基线证据；未修改/延长 `tests/contract/**` 过期登记表、未绕过 CI。
 - 本地证据额外保留 `vitest-runtime-all-dsh.log` 与 `core-tests-manual.log` 以如实呈现上面两项与本片无关的既有失败；未隐藏。
 - `out/synova-runtime-baseline-1a/*.log` 被仓库 `.gitignore:8` 的 `*.log` 忽略，提交时按任务要求显式 `git add -f` 纳入 out 证据（运行时脚本仍正常生成这些文件）。
 
@@ -72,7 +73,7 @@
 
 ## 5. 需 CTO 裁定
 
-- 本地 2027-01-01 日期下，既有 `tests/contract/known-divergences.yaml` / `known-red.yaml` 的 `expiry: 2026-12-31` 已过期，导致 contract 测试红（`core-tests-manual.log`）；这些文件不在本片写集，**未擅自修改**。若 PR CI 同样因该既有日期问题失败，请裁定是否另开切片更新登记表/修复上游，或按本片范围接受该既有失败并放行 exact-head 复验。
+- 已确认的 CI 门禁阻塞：既有 `tests/contract/known-divergences.yaml` / `known-red.yaml` 的 `expiry: 2026-12-31` 在 2027-01-01 过期，导致 exact-head `core-gates` contract 阶段红（`core-tests-manual.log` 已本地复现）；这些文件不在本片写集，**未修改/延长/绕过**。新 head 已推送供复审；CI 未正当解决前不得合并、不宣称生产/多用户/任务工作流完成，停在阻塞点等待 CTO/创始人决定另开切片修复过期登记或处置。
 - 生产 bundle 动态 sentinel 降级（41 项）按 DEV DOC 停点 #3「可接受降级但必须披露」处理；请确认本片不重写打包器的边界。
 
 ## 6. 回滚
