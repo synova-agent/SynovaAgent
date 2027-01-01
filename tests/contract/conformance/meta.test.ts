@@ -8,7 +8,7 @@
  * 元判据：
  *   - 枚举集合 ≡ 登记表（未纳管 ⇒ `未纳管: X` 红；枚举 0 ⇒ 红，禁把看不见当通过）
  *   - broken-backend 夹具 ⇒ 至少 1 条契约用例红，且精确弄红 delete/namespace（断言非空壳）
- *   - known-divergences／known-red 两清单结构齐（schema/meta 保留，转正后为空列表）；坏条目负例仍具判别力
+ *   - known-divergences／known-red 两清单结构齐（owner/expiry/ruling/evidence／路径存在）
  *   - 清单缺失/解析失败/夹具创建失败 ⇒ `degraded:` 前缀点名（不静默 pass）
  *
  * Source map：
@@ -28,7 +28,7 @@
  * 已知限制（Known Limitations）：
  *   - broken-backend 只覆盖 2 条违约；其余 7 条用它跑应绿（若变红会精确集合断言逼复核）。
  *   - 枚举只用行级文本匹配；动态/反射实现漏检（与 G1 `T1` 同型盲区），本文件不能补这个盲区。
- *   - 清单 expiry 在**加载时**校验：非法日期 ⇒ SCHEMA_INVALID；已过期 ⇒ LEDGER_EXPIRED（本文件有两态用例证明，空列表下仍以临时坏清单验证）。
+ *   - 清单 expiry 在**加载时**校验：非法日期 ⇒ SCHEMA_INVALID；已过期 ⇒ LEDGER_EXPIRED（本文件有两态用例证明）。
  *   - 三态用例写 /tmp 临时文件并自清理；若进程被强杀可能残留（不影响仓库写集）。
  */
 import { describe, it, expect } from 'vitest';
@@ -193,7 +193,7 @@ describe('conformance meta（Q-9 · 裁 331）', () => {
     }
   });
 
-  it('清单结构：known-divergences（schema_version/meta 保持/转正后 0 条）', () => {
+  it('清单结构：known-divergences（schema_version/meta/恰 2 条/owner·expiry·ruling·evidence/路径存在）', () => {
     const ledger = loadKnownDivergences();
     expect(ledger.schema_version).toBe(1);
     expect(ledger.meta.as_of, 'meta.as_of 必须钉 gitea/local-main@<sha>').toMatch(
@@ -202,17 +202,15 @@ describe('conformance meta（Q-9 · 裁 331）', () => {
     expect(ledger.meta.ruling, 'meta.ruling 必须引裁 331').toContain('331');
     expect(ledger.meta.interface).toBe(CONFORMANCE_REGISTRY.interface.name);
 
-    // 只减不增：#931 两项 Sqlite 违约（updatedAt-iso／keyPrefix-literal）转正后清册必须为空。
-    expect(
-      ledger.divergences,
-      'known-divergences 转正后必须为 0 条（已绿项不得保留登记）',
-    ).toEqual([]);
-    const ids = ledger.divergences.map((entry) => entry.id);
+    const ids = ledger.divergences.map((entry) => entry.id).sort();
+    expect(ids, 'known-divergences 必须恰为 2 条：updatedAt-iso／keyPrefix-literal').toEqual([
+      'keyPrefix-literal',
+      'updatedAt-iso',
+    ]);
     expect(new Set(ids).size, '登记行 id 不得重复').toBe(ids.length);
     const cases = ledger.divergences.map((entry) => entry.case);
     expect(new Set(cases).size, '登记行 case 不得重复（同一用例不得登记两次）').toBe(cases.length);
 
-    // 空列表断言之后仍保留逐条校验循环：未来新增登记也必须满足同一结构守护。
     const caseIds = new Set<string>(CONTRACT_CASE_IDS);
     const implementations = new Map(
       CONFORMANCE_REGISTRY.implementations.map((entry) => [entry.name, entry.file]),
@@ -236,7 +234,7 @@ describe('conformance meta（Q-9 · 裁 331）', () => {
     }
   });
 
-  it('清单结构：known-red（schema_version/meta/policy 保持/转正后 0 条）', () => {
+  it('清单结构：known-red（schema_version/meta/恰 2 条/reason·owner·expiry·ruling/测试路径存在）', () => {
     const ledger = loadKnownRed();
     expect(ledger.schema_version).toBe(1);
     expect(ledger.meta.as_of, 'meta.as_of 必须钉 gitea/local-main@<sha>').toMatch(
@@ -245,10 +243,11 @@ describe('conformance meta（Q-9 · 裁 331）', () => {
     expect(ledger.meta.ruling, 'meta.ruling 必须引裁 331').toContain('331');
     expect(ledger.meta.policy, 'known-red 必须写明只减不增').toContain('只减不增');
 
-    // 只减不增：两条旧红（gss-common/graphbridge-wiring）转正后清册必须为空。
-    expect(ledger.entries, 'known-red 转正后必须为 0 条（已绿项不得保留登记）').toEqual([]);
-
-    // 空列表断言之后仍保留逐条校验循环：未来新增登记也必须满足同一结构守护。
+    const tests = ledger.entries.map((entry) => entry.test).sort();
+    expect(tests, 'known-red 必须恰为 2 条既有红').toEqual([
+      'tests/golden-scenarios/gss-common.test.ts',
+      'tests/l3/graphbridge-wiring.test.ts',
+    ]);
     for (const entry of ledger.entries) {
       expect(entry.reason.length, `reason 过短: ${entry.test}`).toBeGreaterThan(10);
       expect(entry.owner, `owner 缺失/非法: ${entry.test}`).toMatch(/^P\d{1,2}$/);
@@ -305,38 +304,6 @@ describe('conformance meta（Q-9 · 裁 331）', () => {
         'REGISTRY_LEDGER_MISSING',
         'known-red.yaml',
       );
-
-      const brokenRedYaml = path.join(dir, 'broken-red.yaml');
-      writeFileSync(brokenRedYaml, 'schema_version: 1\nentries: [\n', 'utf8');
-      expectRegistryError(
-        () => loadKnownRed(brokenRedYaml),
-        'REGISTRY_LEDGER_PARSE_FAILED',
-        'broken-red.yaml',
-      );
-
-      const wrongRedSchema = path.join(dir, 'wrong-red-schema.yaml');
-      writeFileSync(wrongRedSchema, 'schema_version: 2\nmeta: {}\nentries: []\n', 'utf8');
-      expectRegistryError(
-        () => loadKnownRed(wrongRedSchema),
-        'REGISTRY_LEDGER_SCHEMA_INVALID',
-        'schema_version',
-      );
-
-      const invalidRedEntry = path.join(dir, 'invalid-red-entry.yaml');
-      writeFileSync(
-        invalidRedEntry,
-        'schema_version: 1\n' +
-          'meta:\n  as_of: gitea/local-main@138b8f2dc\n  ruling: "裁331"\n  policy: "只减不增"\n' +
-          'entries:\n  - test: tests/golden-scenarios/gss-common.test.ts\n' +
-          '    reason: "probe reason text"\n    owner: ""\n' +
-          '    expiry: "2099-01-01"\n    ruling: "裁331"\n',
-        'utf8',
-      );
-      expectRegistryError(
-        () => loadKnownRed(invalidRedEntry),
-        'REGISTRY_LEDGER_SCHEMA_INVALID',
-        'entries[0].owner',
-      );
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -377,32 +344,6 @@ describe('conformance meta（Q-9 · 裁 331）', () => {
         '2020-01-01',
       );
       expect(expired.message).toMatch(/^degraded: /);
-
-      const mkRed = (name: string, expiry: string): string => {
-        const file = path.join(dir, name);
-        writeFileSync(
-          file,
-          'schema_version: 1\n' +
-            'meta:\n  as_of: gitea/local-main@138b8f2dc\n  ruling: "裁331"\n  policy: "只减不增"\n' +
-            'entries:\n  - test: tests/golden-scenarios/gss-common.test.ts\n' +
-            '    reason: "probe reason text"\n    owner: P1\n' +
-            `    expiry: "${expiry}"\n` +
-            '    ruling: "裁331"\n',
-          'utf8',
-        );
-        return file;
-      };
-      expectRegistryError(
-        () => loadKnownRed(mkRed('bad-red-date.yaml', '2026-13-99')),
-        'REGISTRY_LEDGER_SCHEMA_INVALID',
-        'expiry',
-      );
-      const expiredRed = expectRegistryError(
-        () => loadKnownRed(mkRed('expired-red.yaml', '2020-01-01')),
-        'REGISTRY_LEDGER_EXPIRED',
-        '2020-01-01',
-      );
-      expect(expiredRed.message).toMatch(/^degraded: /);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

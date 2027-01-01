@@ -1,6 +1,0 @@
-
-> synova-agent@0.1.0 build
-> tsc && bash scripts/desktop/build-backend.sh
-
-[build-backend] 已自备 @synova/* 解析链接（11 个）
-[build-backend] dist/backend.mjs OK (6.9M)

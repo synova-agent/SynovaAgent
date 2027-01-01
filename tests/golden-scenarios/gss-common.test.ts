@@ -64,7 +64,7 @@ describe('inject（field-mappings 契约校验）', () => {
     const r = mod.inject('erp-standard', { 营业收入: 12345, 期间: '2026-Q2' });
     expect(r.normalized.total_revenue).toBe(12345);
     expect(r.normalized.period).toBe('2026-Q2');
-    expect(r.targetNodeType).toBe('outcome/financial');
+    expect(r.targetNodeType).toBe('Financial');
     expect(r.unknownFields).toEqual([]);
     expect(r.missingRequired.length).toBeGreaterThan(0);
   });

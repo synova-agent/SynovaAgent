@@ -233,18 +233,6 @@ export class MemoryStorageBackend implements StorageBackend {
 // ═══ SQLite Backend (production) ═══
 
 /**
- * 旧版 `datetime('now')` 写出的时间形状（`YYYY-MM-DD HH:MM:SS`）。
- * 初始化迁移与读取归一共用同一判定，避免只修写入路径而遗留旧格式行。
- */
-const LEGACY_UPDATED_AT_GLOB =
-  '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9]';
-
-/** 读回/排序统一使用归一后的 ISO 8601 UTC（旧行补 `T`、毫秒与 `Z`；新行原样） */
-const NORMALIZED_UPDATED_AT_SQL =
-  `CASE WHEN updated_at GLOB '${LEGACY_UPDATED_AT_GLOB}' ` +
-  "THEN replace(updated_at, ' ', 'T') || '.000Z' ELSE updated_at END";
-
-/**
  * SQLite-persisted storage backend for production.
  *
  * Uses a simple key-value table, suitable for engine-context
@@ -269,12 +257,9 @@ export class SqliteStorageBackend implements StorageBackend {
         key TEXT NOT NULL,
         value TEXT NOT NULL,
         namespace TEXT NOT NULL DEFAULT 'default',
-        updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
       );
       CREATE INDEX IF NOT EXISTS idx_storage_namespace ON storage_kv(namespace);
-      UPDATE storage_kv
-         SET updated_at = replace(updated_at, ' ', 'T') || '.000Z'
-       WHERE updated_at GLOB '${LEGACY_UPDATED_AT_GLOB}';
     `);
   }
 
@@ -296,7 +281,7 @@ export class SqliteStorageBackend implements StorageBackend {
       this.db
         .prepare(
           `INSERT OR REPLACE INTO storage_kv (full_key, key, value, namespace, updated_at)
-           VALUES (?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))`,
+           VALUES (?, ?, ?, ?, datetime('now'))`,
         )
         .run(fullKey, key, value, namespace || 'default');
       return { value: undefined, degraded: this.degraded };
@@ -320,18 +305,17 @@ export class SqliteStorageBackend implements StorageBackend {
 
   async query(filter: StorageQuery): Promise<StorageResult<StorageEntry[]>> {
     try {
-      let sql = `SELECT key, value, namespace, ${NORMALIZED_UPDATED_AT_SQL} AS updatedAt FROM storage_kv WHERE 1=1`;
+      let sql = 'SELECT key, value, namespace, updated_at AS updatedAt FROM storage_kv WHERE 1=1';
       const params: unknown[] = [];
       if (filter.namespace) {
         sql += ' AND namespace = ?';
         params.push(filter.namespace);
       }
       if (filter.keyPrefix) {
-        // 字面前缀（_/% 不是通配符）；参数化比较，避免 LIKE 通配与字符串拼接注入
-        sql += ' AND substr(key, 1, length(?)) = ?';
-        params.push(filter.keyPrefix, filter.keyPrefix);
+        sql += ' AND key LIKE ?';
+        params.push(`${filter.keyPrefix}%`);
       }
-      sql += ` ORDER BY ${NORMALIZED_UPDATED_AT_SQL} DESC`;
+      sql += ' ORDER BY updated_at DESC';
       if (filter.limit) {
         sql += ' LIMIT ?';
         params.push(filter.limit);
