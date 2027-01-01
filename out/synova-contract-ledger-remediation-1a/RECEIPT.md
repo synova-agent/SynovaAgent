@@ -1,7 +1,7 @@
 # 六字段回执 · SYNOVA-CONTRACT-LEDGER-REMEDIATION-1A
 
 ## 1. 实际改动
-- `src/store/storage-backend.ts`：SQLite `updatedAt` ISO 8601 UTC（DDL 默认 `strftime`、`set()` 用 `toISOString()`、legacy `YYYY-MM-DD HH:MM:SS` 初始化迁移 + 读取/排序归一）；`keyPrefix` 改参数化 `substr(key,1,length(?)) = ?` 字面匹配。
+- `src/store/storage-backend.ts`：SQLite `updatedAt` ISO 8601 UTC（DDL 默认与 `set()` 均用 SQLite `strftime('%Y-%m-%dT%H:%M:%fZ','now')`、legacy `YYYY-MM-DD HH:MM:SS` 初始化迁移 + 读取/排序归一；不新增 `Date` 直取）；`keyPrefix` 改参数化 `substr(key,1,length(?)) = ?` 字面匹配。
 - `tests/contract/storage-backend.conformance.test.ts`：新增 legacy/排序/DDL 默认/字面前缀/对等/注入形状测试（不删原断言）。
 - `tests/golden-scenarios/gss-common.test.ts:67`：`targetNodeType` 期望对齐权威映射 `outcome/financial`。
 - `tests/contract/known-divergences.yaml` / `tests/contract/known-red.yaml`：保留 schema/meta，列表清空（共删除 4 条登记行）。

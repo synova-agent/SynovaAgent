@@ -296,9 +296,9 @@ export class SqliteStorageBackend implements StorageBackend {
       this.db
         .prepare(
           `INSERT OR REPLACE INTO storage_kv (full_key, key, value, namespace, updated_at)
-           VALUES (?, ?, ?, ?, ?)`,
+           VALUES (?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))`,
         )
-        .run(fullKey, key, value, namespace || 'default', new Date().toISOString());
+        .run(fullKey, key, value, namespace || 'default');
       return { value: undefined, degraded: this.degraded };
     } catch (err: any) {
       log.warn({ err, key, namespace }, 'StorageBackend.set 失败');

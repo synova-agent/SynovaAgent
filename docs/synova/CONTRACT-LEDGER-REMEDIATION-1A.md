@@ -19,7 +19,7 @@
 
 | 文件 | 改动 |
 |---|---|
-| `src/store/storage-backend.ts` | ① 建表默认改为 `strftime('%Y-%m-%dT%H:%M:%fZ','now')`（ISO 8601 UTC 毫秒+Z）；`set()` 显式写入 `new Date().toISOString()`（与 Memory 同源）。② 初始化 `initSchema()` 对旧格式行 `YYYY-MM-DD HH:MM:SS` 做幂等迁移（改 `T`、补 `.000Z`）；`query()` 读取与 `ORDER BY` 也使用同一归一表达式，覆盖初始化后出现的旧行且保证按实际更新时间降序。③ `keyPrefix` 改为参数化字面比较 `substr(key, 1, length(?)) = ?`，不再使用未转义 `LIKE`；`namespace`/`limit`/排序/返回形状不变。 |
+| `src/store/storage-backend.ts` | ① 建表默认与 `set()` 写入均改为 `strftime('%Y-%m-%dT%H:%M:%fZ','now')`（ISO 8601 UTC 毫秒+Z；不新增 `Date` 直取，满足时钟注入计数棘轮）。② 初始化 `initSchema()` 对旧格式行 `YYYY-MM-DD HH:MM:SS` 做幂等迁移（改 `T`、补 `.000Z`）；`query()` 读取与 `ORDER BY` 也使用同一归一表达式，覆盖初始化后出现的旧行且保证按实际更新时间降序。③ `keyPrefix` 改为参数化字面比较 `substr(key, 1, length(?)) = ?`，不再使用未转义 `LIKE`；`namespace`/`limit`/排序/返回形状不变。 |
 | `tests/contract/storage-backend.conformance.test.ts` | 保留现有 conformance 断言不变；新增 3 个测试覆盖：legacy 旧格式初始化迁移＋读取归一＋排序、新写入 ISO、DDL 默认 ISO、`_`/`%` 字面匹配、Memory 对等、namespace/limit、注入形状前缀不影响表。 |
 | `tests/golden-scenarios/gss-common.test.ts:67` | 仅将 `targetNodeType` 期望对齐权威映射：`'Financial'` → `'outcome/financial'`；未改映射或其他断言。 |
 | `tests/contract/known-divergences.yaml` | 保留 `schema_version: 1` / `meta`（`as_of` 更新为基线 `gitea/local-main@3e0723128`，`ruling`、`interface` 不变）；`divergences: []`。删除登记行 `updatedAt-iso`、`keyPrefix-literal`。 |
