@@ -45,8 +45,8 @@
 
 ### 3.2 修复后（目标测试，2027-01-01）
 
-同一命令（4 个测试文件）：
-→ `Test Files 4 passed (4)` / `Tests 33 passed (33)`；输出包含：
+同一命令另加 `tests/contract/time-injection.test.ts`（5 个测试文件）：
+→ `Test Files 5 passed (5)` / `Tests 43 passed (43)`；输出包含：
 - `CONFORMANCE_SUITE: MemoryStorageBackend cases=9 failing=0 knownViolations=0 registered=0`
 - `CONFORMANCE_SUITE: SqliteStorageBackend cases=9 failing=0 knownViolations=0 registered=0`
 - `DISCRIMINATION: broken-backend ⇒ red 2/9: delete, namespace`
@@ -63,8 +63,9 @@
 
 ### 3.4 本地核心门
 
-`bash scripts/ci/core-tests.sh --event manual`（按脚本环境要求：`CI=1`、`GITHUB_EVENT_NAME=workflow_dispatch`、`CORE_HEAD_SHA=<HEAD>`、`RUNNER_TEMP`、`SYNO_GATE_DEGRADED_LOG`）
-→ 结果与原始输出记录于 `out/synova-contract-ledger-remediation-1a/evidence/core-tests-manual.log` 及 `RECEIPT.md`。
+`bash scripts/ci/core-tests.sh --event manual`（按脚本环境要求：`CI=1`、`GITHUB_EVENT_NAME=workflow_dispatch`、`CORE_HEAD_SHA=c22f6e357dba4cea94d148c0ffa1665966b1cf03`、`RUNNER_TEMP`、`SYNO_GATE_DEGRADED_LOG`）
+→ 退出码 0；`CORE-CONTRACT-COUNTS total=95 passed=95 skipped=0 failed=0 suites=44`、`CORE-USER-VISIBLE-COUNTS total=24 passed=24 skipped=0 failed=0 suites=20`、`CORE-TESTS RESULT rc=0 contract_passed=95 user_visible_passed=24 affected=skipped affected_passed=0 reason=manual-no-base`。
+原始输出记录于 `out/synova-contract-ledger-remediation-1a/evidence/core-tests-manual.log` 及 `RECEIPT.md`。
 
 ### 3.5 PR exact-head 门
 

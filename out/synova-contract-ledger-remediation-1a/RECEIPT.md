@@ -10,7 +10,14 @@
 - `tests/l3/graphbridge-wiring.test.ts` 实测已绿，未修改。
 
 ## 2. A 表原始输出（摘要，全文见 evidence/）
-（待本地核心门完成后补全）
+- 基线（修复前，4 文件）：`Test Files 3 failed | 1 passed (4)`、`Tests 6 failed | 24 passed (30)`（含过期清册 `REGISTRY_LEDGER_EXPIRED` 与 gss-common `Financial` 期望失败）；`graphbridge-wiring.test.ts` 通过（3 tests）。见 `evidence/before-targeted-tests.log`。
+- 修复后目标测试（5 文件，含 `tests/contract/time-injection.test.ts`）：`Test Files 5 passed (5)`、`Tests 43 passed (43)`；`CONFORMANCE_SUITE` 两实现 `cases=9 failing=0 knownViolations=0 registered=0`；`DISCRIMINATION: broken-backend ⇒ red 2/9: delete, namespace`。见 `evidence/after-targeted-tests.log`。
+- `npm run build`：退出码 0，`dist/backend.mjs OK (6.9M)`。见 `evidence/build.log`。
+- 本地核心门（`bash scripts/ci/core-tests.sh --event manual`，HEAD `c22f6e357dba4cea94d148c0ffa1665966b1cf03`）：退出码 0；contract 95/95、user-visible 24/24，`CORE-TESTS RESULT rc=0 contract_passed=95 user_visible_passed=24 affected=skipped affected_passed=0 reason=manual-no-base`。见 `evidence/core-tests-manual.log`。
+- A1/A2：legacy 迁移+读取归一并按实际更新时间降序、DDL/写入 ISO 8601 UTC、字面 `_`/`%`、namespace/limit、Memory 对等、注入形状无副作用测试全绿。
+- A3：gss-common 对齐 `erp-standard` 输出 `outcome/financial` 全绿；graphbridge-wiring 实测 3/3 通过且未修改。
+- A4：两清册结构/meta 保留、条目为 0；meta 测试含空列表断言与缺文件/坏 YAML/坏 schema/非法字段/过期（两清单）负例，全绿。
+- A5：仅 §4 写集；`time-injection` 冻结清单不变且绿；未改 registry/契约文本/映射/门禁/CI/runtime baseline。
 
 ## 3. 与 DEV DOC 偏差
 - 未修改 `tests/l3/graphbridge-wiring.test.ts`（实测已绿，符合“仅实测需要时修改”）。
