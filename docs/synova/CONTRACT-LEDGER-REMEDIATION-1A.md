@@ -24,7 +24,7 @@
 | `tests/golden-scenarios/gss-common.test.ts:67` | 仅将 `targetNodeType` 期望对齐权威映射：`'Financial'` → `'outcome/financial'`；未改映射或其他断言。 |
 | `tests/contract/known-divergences.yaml` | 保留 `schema_version: 1` / `meta`（`as_of` 更新为基线 `gitea/local-main@3e0723128`，`ruling`、`interface` 不变）；`divergences: []`。删除登记行 `updatedAt-iso`、`keyPrefix-literal`。 |
 | `tests/contract/known-red.yaml` | 保留 `schema_version: 1` / `meta`（`as_of` 更新为基线，`ruling`、`policy` 不变）；`entries: []`。删除登记行 `tests/golden-scenarios/gss-common.test.ts`、`tests/l3/graphbridge-wiring.test.ts`。 |
-| `tests/contract/conformance/meta.test.ts` | 两清单结构测试改为断言空列表（`divergences: []` / `entries: []`），保留 schema/meta 断言；保留并补充缺文件、坏 YAML、坏 `schema_version`、非法字段（空 `owner`）、非法日期、已过期（两份清单）负例的判别力；保留 `CORE_ZERO_ASSERTIONS` 运行时零断言判据的适用性（所有用例均有断言）。未修改 `registry.ts`/loader。 |
+| `tests/contract/conformance/meta.test.ts` | 两清单结构测试改为断言空列表（`divergences: []` / `entries: []`），保留 schema/meta 断言；在空列表断言之后保留原逐条校验循环（owner/expiry/ruling/evidence、case/implementation 存在、evidence 点名实现文件、known-red 路径存在）作为未来新增登记的守护；保留并补充缺文件、坏 YAML、坏 `schema_version`、非法字段（空 `owner`）、非法日期、已过期（两份清单）负例的判别力；保留 `CORE_ZERO_ASSERTIONS` 运行时零断言判据的适用性（所有用例均有断言）。未修改 `registry.ts`/loader。 |
 | `tests/l3/graphbridge-wiring.test.ts` | 实测已绿，未修改（不在必需修改之列）。 |
 | `docs/synova/CONTRACT-LEDGER-REMEDIATION-1A.md`、`out/synova-contract-ledger-remediation-1a/**` | 本说明、原始测试/构建/核心门证据与六字段回执。 |
 
@@ -69,7 +69,7 @@
 
 ### 3.5 PR exact-head 门
 
-Synova PR 的 `core-gates / core (pull_request_target)` 在 exact head 上运行；结果以 PR 的 CI context 为准。
+Synova PR 的 `core-gates / core (pull_request_target)` 在 exact head 上运行。2027-01-01 PR #1575 exact head `1d4b05661` 的 run 6660 在「事件映射与安装前受信预检」步骤失败：`CORE-TRUSTED-INPUT-CHANGED`（exit 2）——本片必需写集包含 `tests/contract/**`，按门禁裁定 §5.3 属于受信核心输入变更；CTO 确认走受控核心变更审查/合并路径并在合并后验证 main 门禁，本片不修改门禁/CI。
 
 ## 4. 回滚
 

@@ -157,4 +157,3 @@ RegistryError: degraded: known-red.yaml 的 entries[0].expiry 已过期: 2026-12
       Tests  6 failed | 24 passed (30)
    Start at  15:38:35
    Duration  3.63s (tests 89%, transform 8%, import 2%, worker 1%)
-

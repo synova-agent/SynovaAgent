@@ -211,6 +211,29 @@ describe('conformance meta（Q-9 · 裁 331）', () => {
     expect(new Set(ids).size, '登记行 id 不得重复').toBe(ids.length);
     const cases = ledger.divergences.map((entry) => entry.case);
     expect(new Set(cases).size, '登记行 case 不得重复（同一用例不得登记两次）').toBe(cases.length);
+
+    // 空列表断言之后仍保留逐条校验循环：未来新增登记也必须满足同一结构守护。
+    const caseIds = new Set<string>(CONTRACT_CASE_IDS);
+    const implementations = new Map(
+      CONFORMANCE_REGISTRY.implementations.map((entry) => [entry.name, entry.file]),
+    );
+    for (const entry of ledger.divergences) {
+      expect(entry.owner, `owner 缺失/非法: ${entry.id}`).toMatch(/^P\d{1,2}$/);
+      expect(entry.expiry, `expiry 缺失/非法: ${entry.id}`).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(entry.ruling, `ruling 缺失: ${entry.id}`).toContain('331');
+      expect(entry.evidence.length, `evidence 过短: ${entry.id}`).toBeGreaterThan(10);
+      expect(
+        caseIds.has(entry.case),
+        `登记指向不存在的契约用例: ${entry.id}→${entry.case}`,
+      ).toBe(true);
+      expect(
+        implementations.has(entry.implementation),
+        `登记了未登记实现: ${entry.implementation}`,
+      ).toBe(true);
+      const implFile = implementations.get(entry.implementation) ?? '';
+      expect(existsSync(path.resolve(REPO_ROOT, implFile)), `实现文件不存在: ${implFile}`).toBe(true);
+      expect(entry.evidence, `evidence 未点名实现文件: ${entry.id}`).toContain(implFile);
+    }
   });
 
   it('清单结构：known-red（schema_version/meta/policy 保持/转正后 0 条）', () => {
@@ -224,6 +247,17 @@ describe('conformance meta（Q-9 · 裁 331）', () => {
 
     // 只减不增：两条旧红（gss-common/graphbridge-wiring）转正后清册必须为空。
     expect(ledger.entries, 'known-red 转正后必须为 0 条（已绿项不得保留登记）').toEqual([]);
+
+    // 空列表断言之后仍保留逐条校验循环：未来新增登记也必须满足同一结构守护。
+    for (const entry of ledger.entries) {
+      expect(entry.reason.length, `reason 过短: ${entry.test}`).toBeGreaterThan(10);
+      expect(entry.owner, `owner 缺失/非法: ${entry.test}`).toMatch(/^P\d{1,2}$/);
+      expect(entry.expiry, `expiry 缺失/非法: ${entry.test}`).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(entry.ruling, `ruling 缺失: ${entry.test}`).toContain('331');
+      const abs = path.resolve(REPO_ROOT, entry.test);
+      expect(existsSync(abs), `known-red 测试路径不存在: ${entry.test}`).toBe(true);
+      expect(statSync(abs).isFile(), `known-red 路径不是文件: ${entry.test}`).toBe(true);
+    }
   });
 
   it('三态：清单缺失/解析失败/schema 非法 ⇒ 失败信息含 degraded: 前缀并点名（不静默 pass）', () => {

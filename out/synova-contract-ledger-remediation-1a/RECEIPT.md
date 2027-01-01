@@ -5,7 +5,7 @@
 - `tests/contract/storage-backend.conformance.test.ts`：新增 legacy/排序/DDL 默认/字面前缀/对等/注入形状测试（不删原断言）。
 - `tests/golden-scenarios/gss-common.test.ts:67`：`targetNodeType` 期望对齐权威映射 `outcome/financial`。
 - `tests/contract/known-divergences.yaml` / `tests/contract/known-red.yaml`：保留 schema/meta，列表清空（共删除 4 条登记行）。
-- `tests/contract/conformance/meta.test.ts`：空清册断言 + 保留/补充缺文件/坏 YAML/坏 schema/非法字段/过期负例；`registry.ts` 与 loader 未改。
+- `tests/contract/conformance/meta.test.ts`：空清册断言之后保留原逐条登记校验循环（owner/expiry/ruling/evidence、case/implementation/证据路径、known-red 路径存在）+ 保留/补充缺文件/坏 YAML/坏 schema/非法字段/过期负例；`registry.ts` 与 loader 未改。
 - `docs/synova/CONTRACT-LEDGER-REMEDIATION-1A.md`、`out/synova-contract-ledger-remediation-1a/**`：说明与证据。
 - `tests/l3/graphbridge-wiring.test.ts` 实测已绿，未修改。
 

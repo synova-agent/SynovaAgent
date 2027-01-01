@@ -7,43 +7,42 @@ Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
 stdout | tests/contract/storage-backend.conformance.test.ts > StorageBackend conformance（裁 331 契约 · 同一套用例 × 双实现） > 实现: MemoryStorageBackend > 九条契约用例：全绿，或失败项均为已登记 KNOWN_VIOLATION
 CONFORMANCE_SUITE: MemoryStorageBackend cases=9 failing=0 knownViolations=0 registered=0
 
-{"level":40,"time":1798789205139,"pid":34467,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/storage-backend","degraded":true,"component":"store/storage-backend","code":"STORAGE_CAPABILITY_UNSUPPORTED","capability":"transactions","phase":"resolve","retryable":false,"msg":"存储能力缺失已降级（SYNO_STORAGE_CAP_STRICT=0）：STORAGE_CAPABILITY_UNSUPPORTED capability=transactions"}
-{"level":40,"time":1798789205139,"pid":34467,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/storage-backend","degraded":true,"component":"store/storage-backend","code":"STORAGE_CAPABILITY_UNDECLARED","capability":"kv","phase":"resolve","retryable":false,"msg":"存储能力缺失已降级（SYNO_STORAGE_CAP_STRICT=0）：STORAGE_CAPABILITY_UNDECLARED capability=kv"}
+{"level":40,"time":1798789572783,"pid":42185,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/storage-backend","degraded":true,"component":"store/storage-backend","code":"STORAGE_CAPABILITY_UNSUPPORTED","capability":"transactions","phase":"resolve","retryable":false,"msg":"存储能力缺失已降级（SYNO_STORAGE_CAP_STRICT=0）：STORAGE_CAPABILITY_UNSUPPORTED capability=transactions"}
+{"level":40,"time":1798789572784,"pid":42185,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/storage-backend","degraded":true,"component":"store/storage-backend","code":"STORAGE_CAPABILITY_UNDECLARED","capability":"kv","phase":"resolve","retryable":false,"msg":"存储能力缺失已降级（SYNO_STORAGE_CAP_STRICT=0）：STORAGE_CAPABILITY_UNDECLARED capability=kv"}
 stdout | tests/contract/storage-backend.conformance.test.ts > StorageBackend conformance（裁 331 契约 · 同一套用例 × 双实现） > 实现: MemoryStorageBackend > 能力面（#964 Q-15）：已声明四能力可解析；transactions fail-loud；未声明 ⇒ UNDECLARED；开关=0 ⇒ 降级不抛
 CAPABILITY: MemoryStorageBackend declared=4 unsupported=transactions
 
 stdout | tests/contract/storage-backend.conformance.test.ts > StorageBackend conformance（裁 331 契约 · 同一套用例 × 双实现） > 实现: SqliteStorageBackend > 九条契约用例：全绿，或失败项均为已登记 KNOWN_VIOLATION
 CONFORMANCE_SUITE: SqliteStorageBackend cases=9 failing=0 knownViolations=0 registered=0
 
-{"level":40,"time":1798789205148,"pid":34467,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/storage-backend","degraded":true,"component":"store/storage-backend","code":"STORAGE_CAPABILITY_UNSUPPORTED","capability":"transactions","phase":"resolve","retryable":false,"msg":"存储能力缺失已降级（SYNO_STORAGE_CAP_STRICT=0）：STORAGE_CAPABILITY_UNSUPPORTED capability=transactions"}
-{"level":40,"time":1798789205148,"pid":34467,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/storage-backend","degraded":true,"component":"store/storage-backend","code":"STORAGE_CAPABILITY_UNDECLARED","capability":"kv","phase":"resolve","retryable":false,"msg":"存储能力缺失已降级（SYNO_STORAGE_CAP_STRICT=0）：STORAGE_CAPABILITY_UNDECLARED capability=kv"}
+{"level":40,"time":1798789572800,"pid":42185,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/storage-backend","degraded":true,"component":"store/storage-backend","code":"STORAGE_CAPABILITY_UNSUPPORTED","capability":"transactions","phase":"resolve","retryable":false,"msg":"存储能力缺失已降级（SYNO_STORAGE_CAP_STRICT=0）：STORAGE_CAPABILITY_UNSUPPORTED capability=transactions"}
+{"level":40,"time":1798789572800,"pid":42185,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/storage-backend","degraded":true,"component":"store/storage-backend","code":"STORAGE_CAPABILITY_UNDECLARED","capability":"kv","phase":"resolve","retryable":false,"msg":"存储能力缺失已降级（SYNO_STORAGE_CAP_STRICT=0）：STORAGE_CAPABILITY_UNDECLARED capability=kv"}
 stdout | tests/contract/storage-backend.conformance.test.ts > StorageBackend conformance（裁 331 契约 · 同一套用例 × 双实现） > 实现: SqliteStorageBackend > 能力面（#964 Q-15）：已声明四能力可解析；transactions fail-loud；未声明 ⇒ UNDECLARED；开关=0 ⇒ 降级不抛
 CAPABILITY: SqliteStorageBackend declared=4 unsupported=transactions
 
- ✓ tests/contract/storage-backend.conformance.test.ts (8 tests) 25ms
+ ✓ tests/contract/storage-backend.conformance.test.ts (8 tests) 37ms
 stdout | tests/contract/conformance/meta.test.ts > conformance meta（Q-9 · 裁 331） > 枚举集合 ≡ 登记表（未纳管 ⇒ 红「未纳管: X」；枚举 0 ⇒ 红）
 ENUMERATION: 2 条 — MemoryStorageBackend@src/store/storage-backend.ts:190, SqliteStorageBackend@src/store/storage-backend.ts:254
 
 stdout | tests/contract/conformance/meta.test.ts > conformance meta（Q-9 · 裁 331） > 判别力自证（E3）：broken-backend 夹具 ⇒ 至少 1 条契约用例红，且精确弄红 delete/namespace
 DISCRIMINATION: broken-backend ⇒ red 2/9: delete, namespace
 
- ✓ tests/contract/conformance/meta.test.ts (9 tests) 92ms
-{"level":30,"time":1798789205201,"pid":34468,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"l4/ontology-loader","nodes":32,"edges":59,"msg":"本体类型加载完成"}
-{"level":40,"time":1798789205201,"pid":34468,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"l4/sog-schema-validator","nodeType":"resource/person","uncoveredTypes":["resource/person"],"uncoveredTypesCount":1,"msg":"未覆盖类型 — 静默放行 (degraded)"}
-{"level":40,"time":1798789205203,"pid":34468,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"orchestrator/module-runner","module":"broken","err":"crash","msg":"模块执行失败"}
- ✓ tests/l3/graphbridge-wiring.test.ts (3 tests) 17ms
- ✓ tests/contract/time-injection.test.ts (10 tests) 223ms
+{"level":30,"time":1798789572843,"pid":42186,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"l4/ontology-loader","nodes":32,"edges":59,"msg":"本体类型加载完成"}
+{"level":40,"time":1798789572844,"pid":42186,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"l4/sog-schema-validator","nodeType":"resource/person","uncoveredTypes":["resource/person"],"uncoveredTypesCount":1,"msg":"未覆盖类型 — 静默放行 (degraded)"}
+{"level":40,"time":1798789572846,"pid":42186,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"orchestrator/module-runner","module":"broken","err":"crash","msg":"模块执行失败"}
+ ✓ tests/contract/conformance/meta.test.ts (9 tests) 90ms
+ ✓ tests/l3/graphbridge-wiring.test.ts (3 tests) 15ms
+ ✓ tests/contract/time-injection.test.ts (10 tests) 235ms
 stderr | tests/golden-scenarios/gss-common.test.ts > assert（三态语义 + 恒真防护 + evidence 契约） > 三态语义: SQL 语法错误 → error 态（查询失败≠真空≠通过，K3 P0-3 教训）
 degraded: 断言 A1 查询失败（error 态，场景将判 fail）: 查询失败: SQL 查询失败: near "BROKEN": syntax error
 
- ✓ tests/golden-scenarios/gss-common.test.ts (13 tests) 3521ms
+ ✓ tests/golden-scenarios/gss-common.test.ts (13 tests) 3328ms
    ✓ assert（三态语义 + 恒真防护 + evidence 契约） (4)
-     ✓ exit 语义: 全过 exit 0 / 有失败 exit 1（机器判定） 393ms
+     ✓ exit 语义: 全过 exit 0 / 有失败 exit 1（机器判定） 301ms
    ✓ bootstrap（真实 spawn + healthz + 状态文件 + 清理） (3)
-     ✓ 假服务就绪探测全链路（不 mock 管线） 2054ms
+     ✓ 假服务就绪探测全链路（不 mock 管线） 2066ms
 
  Test Files  5 passed (5)
       Tests  43 passed (43)
-   Start at  15:40:04
-   Duration  3.74s (tests 85%, transform 11%, import 3%, worker 1%)
-
+   Start at  15:46:12
+   Duration  3.57s (tests 82%, transform 12%, import 5%, worker 1%)
