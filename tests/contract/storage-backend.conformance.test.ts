@@ -274,3 +274,127 @@ describe('StorageBackend conformance（裁 331 契约 · 同一套用例 × 双�
     expect(counts[0], '用例数必须等于契约真源条数').toBe(CONTRACT_CASE_IDS.length);
   });
 });
+
+describe('SqliteStorageBackend 转正修复（#931 · updatedAt / keyPrefix-literal）', () => {
+  it('updatedAt：legacy 旧格式行初始化迁移 + 读取归一，按实际更新时间降序；新写入 ISO 8601 UTC', async () => {
+    const db = new Database(':memory:');
+    try {
+      // 模拟旧版表结构与旧格式行（datetime('now') 形状：空格、无 T/毫秒/Z）
+      db.exec(`
+        CREATE TABLE storage_kv (
+          full_key TEXT PRIMARY KEY,
+          key TEXT NOT NULL,
+          value TEXT NOT NULL,
+          namespace TEXT NOT NULL DEFAULT 'default',
+          updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+      `);
+      const insertLegacy = db.prepare(
+        'INSERT INTO storage_kv (full_key, key, value, namespace, updated_at) VALUES (?, ?, ?, ?, ?)',
+      );
+      insertLegacy.run('default:older', 'older', 'v1', 'default', '2020-10-23 18:30:00');
+      insertLegacy.run('default:newer', 'newer', 'v2', 'default', '2021-10-24 02:15:30');
+
+      const backend = new SqliteStorageBackend(db);
+      const migrated = await backend.query({ namespace: 'default' });
+      expect(migrated.degraded).toBe(false);
+      expect(migrated.value.map((entry) => entry.key)).toEqual(['newer', 'older']);
+      expect(migrated.value.map((entry) => entry.updatedAt)).toEqual([
+        '2021-10-24T02:15:30.000Z',
+        '2020-10-23T18:30:00.000Z',
+      ]);
+      for (const entry of migrated.value) {
+        expect(entry.updatedAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+      }
+
+      // 初始化迁移已写回 ISO（持久行不再是旧格式）
+      const stored = db
+        .prepare('SELECT updated_at FROM storage_kv ORDER BY full_key')
+        .all() as Array<{ updated_at: string }>;
+      expect(stored.map((row) => row.updated_at)).toEqual([
+        '2021-10-24T02:15:30.000Z',
+        '2020-10-23T18:30:00.000Z',
+      ]);
+
+      // 初始化后才出现的旧格式行，读取路径也须归一且参与正确排序
+      insertLegacy.run('default:late-legacy', 'late-legacy', 'v3', 'default', '2022-10-25 08:00:00');
+      const afterLateLegacy = await backend.query({ namespace: 'default' });
+      expect(afterLateLegacy.value.map((entry) => entry.key)).toEqual([
+        'late-legacy',
+        'newer',
+        'older',
+      ]);
+      expect(afterLateLegacy.value[0].updatedAt).toBe('2022-10-25T08:00:00.000Z');
+
+      const setResult = await backend.set('fresh', 'v4');
+      expect(setResult.degraded).toBe(false);
+      const all = await backend.query({ namespace: 'default' });
+      const fresh = all.value.find((entry) => entry.key === 'fresh');
+      expect(fresh).toBeDefined();
+      expect(fresh?.updatedAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+      expect(all.value[0].key, '新写入按实际更新时间应排在 legacy 行之前').toBe('fresh');
+    } finally {
+      db.close();
+    }
+  });
+
+  it('updatedAt：新建表的 DDL 默认值即 ISO 8601 UTC（无需写入路径兜底）', () => {
+    const db = new Database(':memory:');
+    try {
+      new SqliteStorageBackend(db);
+      db.prepare(
+        'INSERT INTO storage_kv (full_key, key, value, namespace) VALUES (?, ?, ?, ?)',
+      ).run('default:ddl-default', 'ddl-default', 'v', 'default');
+      const row = db
+        .prepare('SELECT updated_at FROM storage_kv WHERE full_key = ?')
+        .get('default:ddl-default') as { updated_at: string };
+      expect(row.updated_at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('keyPrefix：字面前缀与 Memory 对等；namespace/limit/排序保持；参数化无注入', async () => {
+    const db = new Database(':memory:');
+    const memory = new MemoryStorageBackend();
+    try {
+      const sqlite = new SqliteStorageBackend(db);
+      const seed = ['a_b', 'axb', 'a%b', 'p%q', 'pxq', 'plain', 'a_extra'];
+      for (const key of seed) {
+        expect((await sqlite.set(key, `sqlite:${key}`)).degraded).toBe(false);
+        expect((await memory.set(key, `memory:${key}`)).degraded).toBe(false);
+      }
+      for (const prefix of ['a_', 'p%', 'a%', 'pl', 'a', 'a_b']) {
+        const sqliteResult = await sqlite.query({ keyPrefix: prefix });
+        const memoryResult = await memory.query({ keyPrefix: prefix });
+        expect(sqliteResult.degraded).toBe(false);
+        expect(
+          sqliteResult.value.map((entry) => entry.key).sort(),
+          `prefix=${prefix} 必须与 Memory 字面前缀语义对等`,
+        ).toEqual(memoryResult.value.map((entry) => entry.key).sort());
+      }
+      const underscore = await sqlite.query({ keyPrefix: 'a_' });
+      expect(underscore.value.map((entry) => entry.key).sort()).toEqual(['a_b', 'a_extra']);
+      const percent = await sqlite.query({ keyPrefix: 'p%' });
+      expect(percent.value.map((entry) => entry.key)).toEqual(['p%q']);
+      const plain = await sqlite.query({ keyPrefix: 'pl' });
+      expect(plain.value.map((entry) => entry.key)).toEqual(['plain']);
+
+      // namespace + limit 语义不变
+      expect((await sqlite.set('a_ns', 'ns', 'other')).degraded).toBe(false);
+      const limited = await sqlite.query({ keyPrefix: 'a_', limit: 1 });
+      expect(limited.value).toHaveLength(1);
+      expect(limited.value[0].key.startsWith('a_')).toBe(true);
+      const otherNamespace = await sqlite.query({ namespace: 'other', keyPrefix: 'a_' });
+      expect(otherNamespace.value.map((entry) => entry.key)).toEqual(['a_ns']);
+
+      // 参数化：注入形状的前缀只按字面匹配，不破坏表/不返回无关行
+      const injection = await sqlite.query({ keyPrefix: "a_') OR 1=1 --" });
+      expect(injection.degraded).toBe(false);
+      expect(injection.value).toEqual([]);
+      expect((await sqlite.healthCheck()).healthy).toBe(true);
+    } finally {
+      db.close();
+    }
+  });
+});
