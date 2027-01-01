@@ -1,0 +1,266 @@
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vitest.config.ts:4:35). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v5.0.2 /Users/wane/synova-wt-companyos/a1678c0c645e1f040c36de0d73433291
+
+ ✓ tests/runtime/dsh/sandbox-lifecycle.test.ts (12 tests | 11 skipped) 3ms
+ ↓ tests/runtime/dsh/sandbox-evidence.test.ts (7 tests | 7 skipped)
+ ↓ tests/runtime/dsh/sandbox-handoff.test.ts (9 tests | 9 skipped)
+ ↓ tests/runtime/dsh/sandbox-config.test.ts (10 tests | 10 skipped)
+ ✓ tests/runtime/dsh/pinned-version.test.ts (10 tests) 33ms
+{"level":30,"time":1798788239413,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"services/config-file","path":"/Users/wane/synova-wt-companyos/a1678c0c645e1f040c36de0d73433291/synova.json","msg":"配置文件加载成功"}
+{"level":30,"time":1798788239414,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"config","port":18790,"source":"synova.json","msg":"使用文件配置"}
+{"level":30,"time":1798788239415,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"services/config-recovery","path":"/Users/wane/synova-wt-companyos/a1678c0c645e1f040c36de0d73433291/synova.json","size":693,"msg":"配置校验通过"}
+{"level":30,"time":1798788239415,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"config","port":3099,"devMode":true,"dbPath":":memory:","model":"deepseek-chat","llmConfigured":false,"msg":"配置加载完成"}
+{"level":30,"time":1798788239431,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":2,"name":"graph-nodes-props","msg":"执行迁移 2: graph-nodes-props"}
+{"level":30,"time":1798788239432,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":2,"msg":"迁移 2 完成"}
+{"level":30,"time":1798788239432,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":3,"name":"metric-readings","msg":"执行迁移 3: metric-readings"}
+{"level":30,"time":1798788239432,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":3,"msg":"迁移 3 完成"}
+{"level":30,"time":1798788239432,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":4,"name":"orgs","msg":"执行迁移 4: orgs"}
+{"level":30,"time":1798788239433,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":4,"msg":"迁移 4 完成"}
+{"level":30,"time":1798788239433,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":5,"name":"graph-triples-rebuild","msg":"执行迁移 5: graph-triples-rebuild"}
+{"level":30,"time":1798788239433,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":5,"msg":"迁移 5 完成"}
+{"level":30,"time":1798788239433,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":6,"name":"enterprise-scan","msg":"执行迁移 6: enterprise-scan"}
+{"level":30,"time":1798788239435,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":6,"msg":"迁移 6 完成"}
+{"level":30,"time":1798788239435,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":7,"name":"metric-observations","msg":"执行迁移 7: metric-observations"}
+{"level":30,"time":1798788239435,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":7,"msg":"迁移 7 完成"}
+{"level":30,"time":1798788239435,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":8,"name":"threshold-values","msg":"执行迁移 8: threshold-values"}
+{"level":30,"time":1798788239435,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":8,"msg":"迁移 8 完成"}
+{"level":30,"time":1798788239435,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":9,"name":"manager-acceptance","msg":"执行迁移 9: manager-acceptance"}
+{"level":30,"time":1798788239435,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":9,"msg":"迁移 9 完成"}
+{"level":30,"time":1798788239435,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":10,"name":"jwt-revocations","msg":"执行迁移 10: jwt-revocations"}
+{"level":30,"time":1798788239436,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":10,"msg":"迁移 10 完成"}
+{"level":30,"time":1798788239436,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"init/engine-context","path":":memory:","msg":"SQLite 数据库已打开"}
+{"level":30,"time":1798788239436,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"init/engine-context","msg":"EngineContext 注入完成 (SQLite 持久化存储模式)"}
+{"level":40,"time":1798788239436,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"adapters/sqlite-graph-store","pragmaResult":"memory","msg":"WAL 不可用 — 降级到 DELETE 模式"}
+{"level":40,"time":1798788239438,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"adapters/sqlite-graph-store","pragmaResult":"memory","msg":"WAL 不可用 — 降级到 DELETE 模式"}
+{"level":40,"time":1798788239440,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"adapters/sqlite-graph-store","pragmaResult":"memory","msg":"WAL 不可用 — 降级到 DELETE 模式"}
+{"level":40,"time":1798788239441,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"adapters/sqlite-graph-store","pragmaResult":"memory","msg":"WAL 不可用 — 降级到 DELETE 模式"}
+{"level":40,"time":1798788239442,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"adapters/sqlite-graph-store","pragmaResult":"memory","msg":"WAL 不可用 — 降级到 DELETE 模式"}
+{"level":40,"time":1798788239442,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"adapters/sqlite-graph-store","pragmaResult":"memory","msg":"WAL 不可用 — 降级到 DELETE 模式"}
+{"level":40,"time":1798788239443,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"adapters/sqlite-graph-store","pragmaResult":"memory","msg":"WAL 不可用 — 降级到 DELETE 模式"}
+{"level":40,"time":1798788239444,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"adapters/sqlite-graph-store","pragmaResult":"memory","msg":"WAL 不可用 — 降级到 DELETE 模式"}
+{"level":40,"time":1798788239447,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"adapters/sqlite-graph-store","pragmaResult":"memory","msg":"WAL 不可用 — 降级到 DELETE 模式"}
+{"level":40,"time":1798788239481,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"adapters/sqlite-graph-store","pragmaResult":"memory","msg":"WAL 不可用 — 降级到 DELETE 模式"}
+{"level":40,"time":1798788239490,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"adapters/sqlite-graph-store","pragmaResult":"memory","msg":"WAL 不可用 — 降级到 DELETE 模式"}
+{"level":40,"time":1798788239490,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"adapters/sqlite-graph-store","pragmaResult":"memory","msg":"WAL 不可用 — 降级到 DELETE 模式"}
+{"level":40,"time":1798788239490,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"adapters/sqlite-graph-store","pragmaResult":"memory","msg":"WAL 不可用 — 降级到 DELETE 模式"}
+{"level":40,"time":1798788239493,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"adapters/sqlite-graph-store","pragmaResult":"memory","msg":"WAL 不可用 — 降级到 DELETE 模式"}
+{"level":40,"time":1798788239496,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"adapters/sqlite-graph-store","pragmaResult":"memory","msg":"WAL 不可用 — 降级到 DELETE 模式"}
+{"level":40,"time":1798788239497,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"adapters/sqlite-graph-store","pragmaResult":"memory","msg":"WAL 不可用 — 降级到 DELETE 模式"}
+{"level":40,"time":1798788239497,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"adapters/sqlite-graph-store","pragmaResult":"memory","msg":"WAL 不可用 — 降级到 DELETE 模式"}
+{"level":40,"time":1798788239499,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"adapters/sqlite-graph-store","pragmaResult":"memory","msg":"WAL 不可用 — 降级到 DELETE 模式"}
+{"level":40,"time":1798788239501,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"adapters/sqlite-graph-store","pragmaResult":"memory","msg":"WAL 不可用 — 降级到 DELETE 模式"}
+{"level":40,"time":1798788239502,"pid":21742,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"adapters/sqlite-graph-store","pragmaResult":"memory","msg":"WAL 不可用 — 降级到 DELETE 模式"}
+ ✓ tests/runtime/dsh/domain-context.test.ts (18 tests) 104ms
+ ✓ tests/runtime/dsh/run-status-route.integration.test.ts (3 tests) 108ms
+ ✓ tests/runtime/synova-runtime-baseline.test.ts (5 tests) 132ms
+ ✓ tests/runtime/dsh/run-status-session.test.ts (16 tests) 428ms
+ ✓ tests/runtime/dsh/run-status.test.ts (19 tests) 6ms
+ ✓ tests/runtime/dsh/session-events.test.ts (12 tests) 506ms
+   ✓ T2 RunManager 事件与失败路径（fake ACP） (12)
+     ✓ 超时：未在 runTimeoutMs 结束 ⇒ run.failed RUN_TIMEOUT，并主动 cancel 该轮 307ms
+ ✓ tests/runtime/dsh/profile.test.ts (6 tests) 23ms
+ ✓ tests/runtime/dsh/session.test.ts (5 tests) 40ms
+{"level":30,"time":1798788239903,"pid":21768,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"services/config-file","path":"/Users/wane/synova-wt-companyos/a1678c0c645e1f040c36de0d73433291/synova.json","msg":"配置文件加载成功"}
+{"level":30,"time":1798788239903,"pid":21768,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"config","port":18790,"source":"synova.json","msg":"使用文件配置"}
+{"level":30,"time":1798788239904,"pid":21768,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"services/config-recovery","path":"/Users/wane/synova-wt-companyos/a1678c0c645e1f040c36de0d73433291/synova.json","size":693,"msg":"配置校验通过"}
+{"level":30,"time":1798788239904,"pid":21768,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"config","port":3099,"devMode":true,"dbPath":":memory:","model":"deepseek-chat","llmConfigured":false,"msg":"配置加载完成"}
+{"level":30,"time":1798788239907,"pid":21768,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":2,"name":"graph-nodes-props","msg":"执行迁移 2: graph-nodes-props"}
+{"level":30,"time":1798788239907,"pid":21768,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":2,"msg":"迁移 2 完成"}
+{"level":30,"time":1798788239907,"pid":21768,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":3,"name":"metric-readings","msg":"执行迁移 3: metric-readings"}
+{"level":30,"time":1798788239907,"pid":21768,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":3,"msg":"迁移 3 完成"}
+{"level":30,"time":1798788239907,"pid":21768,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":4,"name":"orgs","msg":"执行迁移 4: orgs"}
+{"level":30,"time":1798788239908,"pid":21768,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":4,"msg":"迁移 4 完成"}
+{"level":30,"time":1798788239908,"pid":21768,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":5,"name":"graph-triples-rebuild","msg":"执行迁移 5: graph-triples-rebuild"}
+{"level":30,"time":1798788239908,"pid":21768,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":5,"msg":"迁移 5 完成"}
+{"level":30,"time":1798788239908,"pid":21768,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":6,"name":"enterprise-scan","msg":"执行迁移 6: enterprise-scan"}
+{"level":30,"time":1798788239910,"pid":21768,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":6,"msg":"迁移 6 完成"}
+{"level":30,"time":1798788239910,"pid":21768,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":7,"name":"metric-observations","msg":"执行迁移 7: metric-observations"}
+{"level":30,"time":1798788239911,"pid":21768,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":7,"msg":"迁移 7 完成"}
+{"level":30,"time":1798788239911,"pid":21768,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":8,"name":"threshold-values","msg":"执行迁移 8: threshold-values"}
+{"level":30,"time":1798788239911,"pid":21768,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":8,"msg":"迁移 8 完成"}
+{"level":30,"time":1798788239911,"pid":21768,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":9,"name":"manager-acceptance","msg":"执行迁移 9: manager-acceptance"}
+{"level":30,"time":1798788239912,"pid":21768,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":9,"msg":"迁移 9 完成"}
+{"level":30,"time":1798788239912,"pid":21768,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":10,"name":"jwt-revocations","msg":"执行迁移 10: jwt-revocations"}
+{"level":30,"time":1798788239912,"pid":21768,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":10,"msg":"迁移 10 完成"}
+{"level":30,"time":1798788239912,"pid":21768,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"init/engine-context","path":":memory:","msg":"SQLite 数据库已打开"}
+{"level":30,"time":1798788239912,"pid":21768,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"init/engine-context","msg":"EngineContext 注入完成 (SQLite 持久化存储模式)"}
+{"level":40,"time":1798788239912,"pid":21768,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"adapters/sqlite-graph-store","pragmaResult":"memory","msg":"WAL 不可用 — 降级到 DELETE 模式"}
+{"level":30,"time":1798788240039,"pid":21774,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"services/config-file","path":"/Users/wane/synova-wt-companyos/a1678c0c645e1f040c36de0d73433291/synova.json","msg":"配置文件加载成功"}
+{"level":30,"time":1798788240039,"pid":21774,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"config","port":18790,"source":"synova.json","msg":"使用文件配置"}
+{"level":30,"time":1798788240039,"pid":21774,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"services/config-recovery","path":"/Users/wane/synova-wt-companyos/a1678c0c645e1f040c36de0d73433291/synova.json","size":693,"msg":"配置校验通过"}
+{"level":30,"time":1798788240039,"pid":21774,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"config","port":3099,"devMode":true,"dbPath":":memory:","model":"deepseek-chat","llmConfigured":false,"msg":"配置加载完成"}
+{"level":30,"time":1798788240046,"pid":21774,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":2,"name":"graph-nodes-props","msg":"执行迁移 2: graph-nodes-props"}
+{"level":30,"time":1798788240046,"pid":21774,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":2,"msg":"迁移 2 完成"}
+{"level":30,"time":1798788240046,"pid":21774,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":3,"name":"metric-readings","msg":"执行迁移 3: metric-readings"}
+{"level":30,"time":1798788240046,"pid":21774,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":3,"msg":"迁移 3 完成"}
+{"level":30,"time":1798788240047,"pid":21774,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":4,"name":"orgs","msg":"执行迁移 4: orgs"}
+{"level":30,"time":1798788240048,"pid":21774,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":4,"msg":"迁移 4 完成"}
+{"level":30,"time":1798788240048,"pid":21774,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":5,"name":"graph-triples-rebuild","msg":"执行迁移 5: graph-triples-rebuild"}
+{"level":30,"time":1798788240048,"pid":21774,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":5,"msg":"迁移 5 完成"}
+{"level":30,"time":1798788240048,"pid":21774,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":6,"name":"enterprise-scan","msg":"执行迁移 6: enterprise-scan"}
+{"level":30,"time":1798788240049,"pid":21774,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":6,"msg":"迁移 6 完成"}
+{"level":30,"time":1798788240049,"pid":21774,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":7,"name":"metric-observations","msg":"执行迁移 7: metric-observations"}
+{"level":30,"time":1798788240050,"pid":21774,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":7,"msg":"迁移 7 完成"}
+{"level":30,"time":1798788240050,"pid":21774,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":8,"name":"threshold-values","msg":"执行迁移 8: threshold-values"}
+{"level":30,"time":1798788240050,"pid":21774,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":8,"msg":"迁移 8 完成"}
+{"level":30,"time":1798788240050,"pid":21774,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":9,"name":"manager-acceptance","msg":"执行迁移 9: manager-acceptance"}
+{"level":30,"time":1798788240050,"pid":21774,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":9,"msg":"迁移 9 完成"}
+{"level":30,"time":1798788240050,"pid":21774,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":10,"name":"jwt-revocations","msg":"执行迁移 10: jwt-revocations"}
+{"level":30,"time":1798788240050,"pid":21774,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":10,"msg":"迁移 10 完成"}
+{"level":30,"time":1798788240050,"pid":21774,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"init/engine-context","path":":memory:","msg":"SQLite 数据库已打开"}
+{"level":30,"time":1798788240050,"pid":21774,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"init/engine-context","msg":"EngineContext 注入完成 (SQLite 持久化存储模式)"}
+{"level":40,"time":1798788240050,"pid":21774,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"adapters/sqlite-graph-store","pragmaResult":"memory","msg":"WAL 不可用 — 降级到 DELETE 模式"}
+{"level":40,"time":1798788240053,"pid":21774,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"adapters/sqlite-graph-store","pragmaResult":"memory","msg":"WAL 不可用 — 降级到 DELETE 模式"}
+{"level":40,"time":1798788240057,"pid":21774,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"adapters/sqlite-graph-store","pragmaResult":"memory","msg":"WAL 不可用 — 降级到 DELETE 模式"}
+ ✓ tests/runtime/dsh/tools.test.ts (7 tests) 46ms
+ ❯ tests/runtime/dsh/domain-context-scan.test.ts (3 tests | 3 skipped) 259ms
+   ↓ #1459 T-A 真实扫描数据 → synova_context_get 契约 (3)
+     ↓ 根 team:delivery-a ⇒ count=2，每条 item 的 relation/evidence/period/defVersion 都来自库内
+     ↓ 反例：根 delivery_batch:B-2026-10-001 ⇒ insufficient（count=0 不冒充成功，不抛 error）
+     ↓ 同输入两次调用 JSON 逐字相等（sources 顺序稳定）
+{"level":30,"time":1798788240170,"pid":21778,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"l2/proposal-manager","msg":"proposals 表已升级：新增 run_id 列（1A 幂等键）"}
+{"level":30,"time":1798788240174,"pid":21778,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"l2/proposal-manager","id":"prop_myco2p0r_aoxa","type":"agent_proposal_draft","msg":"提议已创建 (SQLite)"}
+{"level":30,"time":1798788240176,"pid":21778,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"l2/proposal-manager","id":"prop_myco2p0r_aoxa","runId":"run_idem_0001","msg":"提议已存在（runId 幂等，返回原记录）"}
+{"level":30,"time":1798788240176,"pid":21778,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"l2/proposal-manager","id":"prop_myco2p0w_c4y5","type":"agent_proposal_draft","msg":"提议已创建 (SQLite)"}
+{"level":30,"time":1798788240178,"pid":21778,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"l2/proposal-manager","msg":"proposals 表已升级：新增 run_id 列（1A 幂等键）"}
+{"level":30,"time":1798788240179,"pid":21778,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"l2/proposal-manager","id":"prop_myco2p0y_km2m","type":"agent_proposal_draft","msg":"提议已创建 (SQLite)"}
+{"level":30,"time":1798788240179,"pid":21778,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"l2/proposal-manager","id":"prop_myco2p0y_km2m","runId":"run_upgrade_0001","msg":"提议已存在（runId 幂等，返回原记录）"}
+{"level":30,"time":1798788240179,"pid":21778,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"l2/proposal-manager","msg":"proposals 表已升级：新增 run_id 列（1A 幂等键）"}
+{"level":30,"time":1798788240179,"pid":21778,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"l2/proposal-manager","id":"prop_myco2p0z_6bs2","type":"agent_proposal_draft","msg":"提议已创建 (SQLite)"}
+{"level":30,"time":1798788240180,"pid":21778,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"l2/proposal-manager","msg":"proposals 表已升级：新增 run_id 列（1A 幂等键）"}
+ ✓ tests/runtime/dsh/idempotency.test.ts (4 tests) 16ms
+{"level":30,"time":1798788240192,"pid":21779,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"services/config-file","path":"/Users/wane/synova-wt-companyos/a1678c0c645e1f040c36de0d73433291/synova.json","msg":"配置文件加载成功"}
+{"level":30,"time":1798788240193,"pid":21779,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"config","port":18790,"source":"synova.json","msg":"使用文件配置"}
+{"level":30,"time":1798788240194,"pid":21779,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"services/config-recovery","path":"/Users/wane/synova-wt-companyos/a1678c0c645e1f040c36de0d73433291/synova.json","size":693,"msg":"配置校验通过"}
+{"level":30,"time":1798788240195,"pid":21779,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"config","port":3099,"devMode":true,"dbPath":":memory:","model":"deepseek-chat","llmConfigured":false,"msg":"配置加载完成"}
+{"level":30,"time":1798788240199,"pid":21779,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":2,"name":"graph-nodes-props","msg":"执行迁移 2: graph-nodes-props"}
+{"level":30,"time":1798788240199,"pid":21779,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":2,"msg":"迁移 2 完成"}
+{"level":30,"time":1798788240199,"pid":21779,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":3,"name":"metric-readings","msg":"执行迁移 3: metric-readings"}
+{"level":30,"time":1798788240199,"pid":21779,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":3,"msg":"迁移 3 完成"}
+{"level":30,"time":1798788240199,"pid":21779,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":4,"name":"orgs","msg":"执行迁移 4: orgs"}
+{"level":30,"time":1798788240199,"pid":21779,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":4,"msg":"迁移 4 完成"}
+{"level":30,"time":1798788240199,"pid":21779,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":5,"name":"graph-triples-rebuild","msg":"执行迁移 5: graph-triples-rebuild"}
+{"level":30,"time":1798788240199,"pid":21779,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":5,"msg":"迁移 5 完成"}
+{"level":30,"time":1798788240199,"pid":21779,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":6,"name":"enterprise-scan","msg":"执行迁移 6: enterprise-scan"}
+{"level":30,"time":1798788240200,"pid":21779,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":6,"msg":"迁移 6 完成"}
+{"level":30,"time":1798788240200,"pid":21779,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":7,"name":"metric-observations","msg":"执行迁移 7: metric-observations"}
+{"level":30,"time":1798788240201,"pid":21779,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":7,"msg":"迁移 7 完成"}
+{"level":30,"time":1798788240201,"pid":21779,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":8,"name":"threshold-values","msg":"执行迁移 8: threshold-values"}
+{"level":30,"time":1798788240202,"pid":21779,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":8,"msg":"迁移 8 完成"}
+{"level":30,"time":1798788240202,"pid":21779,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":9,"name":"manager-acceptance","msg":"执行迁移 9: manager-acceptance"}
+{"level":30,"time":1798788240202,"pid":21779,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":9,"msg":"迁移 9 完成"}
+{"level":30,"time":1798788240202,"pid":21779,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":10,"name":"jwt-revocations","msg":"执行迁移 10: jwt-revocations"}
+{"level":30,"time":1798788240202,"pid":21779,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":10,"msg":"迁移 10 完成"}
+{"level":30,"time":1798788240202,"pid":21779,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"init/engine-context","path":":memory:","msg":"SQLite 数据库已打开"}
+{"level":30,"time":1798788240203,"pid":21779,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"init/engine-context","msg":"EngineContext 注入完成 (SQLite 持久化存储模式)"}
+{"level":40,"time":1798788240203,"pid":21779,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"adapters/sqlite-graph-store","pragmaResult":"memory","msg":"WAL 不可用 — 降级到 DELETE 模式"}
+{"level":40,"time":1798788240204,"pid":21779,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"adapters/sqlite-graph-store","pragmaResult":"memory","msg":"WAL 不可用 — 降级到 DELETE 模式"}
+{"level":30,"time":1798788240205,"pid":21779,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"l2/proposal-manager","msg":"proposals 表已升级：新增 run_id 列（1A 幂等键）"}
+{"level":30,"time":1798788240208,"pid":21779,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"l2/proposal-manager","id":"prop_myco2p1q_qvt3","type":"agent_proposal_draft","msg":"提议已创建 (SQLite)"}
+{"level":40,"time":1798788240211,"pid":21779,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"adapters/sqlite-graph-store","pragmaResult":"memory","msg":"WAL 不可用 — 降级到 DELETE 模式"}
+ ✓ tests/runtime/dsh/isolation.test.ts (3 tests) 25ms
+ ✓ tests/runtime/dsh/hypothesis-adapter.test.ts (13 tests) 10ms
+ ✓ tests/runtime/dsh/events.test.ts (7 tests) 5ms
+ ✓ tests/runtime/dsh/acp-client.test.ts (5 tests) 659ms
+   ✓ acp-client: 失败与边界 (3)
+     ✓ initialize 不应答 ⇒ SIDECAR_START_TIMEOUT（不空成功） 305ms
+ ✓ tests/runtime/dsh/errors.test.ts (5 tests) 4ms
+{"level":30,"time":1798788240628,"pid":21807,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"l2/proposal-manager","msg":"proposals 表已升级：新增 run_id 列（1A 幂等键）"}
+{"level":30,"time":1798788240630,"pid":21807,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"l2/proposal-manager","id":"prop_myco2pdh_dzh2","type":"agent_proposal_draft","msg":"提议已创建 (SQLite)"}
+{"level":30,"time":1798788240631,"pid":21807,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"l2/proposal-manager","id":"prop_myco2pdh_dzh2","runId":"run_proposals_0001","msg":"提议已存在（runId 幂等，返回原记录）"}
+{"level":30,"time":1798788240631,"pid":21807,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"l2/proposal-manager","id":"prop_myco2pdj_x9sq","type":"agent_proposal_draft","msg":"提议已创建 (SQLite)"}
+{"level":30,"time":1798788240632,"pid":21807,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"l2/proposal-manager","msg":"proposals 表已升级：新增 run_id 列（1A 幂等键）"}
+{"level":30,"time":1798788240634,"pid":21807,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"l2/proposal-manager","msg":"proposals 表已升级：新增 run_id 列（1A 幂等键）"}
+ ✓ tests/runtime/dsh/proposals.test.ts (3 tests) 12ms
+ ✓ tests/runtime/dsh/sidecar.test.ts (7 tests) 484ms
+{"level":30,"time":1798788240855,"pid":21794,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"services/config-file","path":"/Users/wane/synova-wt-companyos/a1678c0c645e1f040c36de0d73433291/synova.json","msg":"配置文件加载成功"}
+{"level":30,"time":1798788240856,"pid":21794,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"config","port":18790,"source":"synova.json","msg":"使用文件配置"}
+{"level":30,"time":1798788240856,"pid":21751,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"services/config-file","path":"/Users/wane/synova-wt-companyos/a1678c0c645e1f040c36de0d73433291/synova.json","msg":"配置文件加载成功"}
+{"level":30,"time":1798788240856,"pid":21794,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"services/config-recovery","path":"/Users/wane/synova-wt-companyos/a1678c0c645e1f040c36de0d73433291/synova.json","size":693,"msg":"配置校验通过"}
+{"level":30,"time":1798788240856,"pid":21751,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"config","port":18790,"source":"synova.json","msg":"使用文件配置"}
+{"level":30,"time":1798788240856,"pid":21794,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"config","port":3099,"devMode":true,"dbPath":":memory:","model":"deepseek-chat","llmConfigured":false,"msg":"配置加载完成"}
+{"level":30,"time":1798788240856,"pid":21751,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"services/config-recovery","path":"/Users/wane/synova-wt-companyos/a1678c0c645e1f040c36de0d73433291/synova.json","size":693,"msg":"配置校验通过"}
+{"level":30,"time":1798788240857,"pid":21751,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"config","port":3099,"devMode":true,"dbPath":":memory:","model":"deepseek-chat","llmConfigured":false,"msg":"配置加载完成"}
+{"level":30,"time":1798788240859,"pid":21794,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":2,"name":"graph-nodes-props","msg":"执行迁移 2: graph-nodes-props"}
+{"level":30,"time":1798788240859,"pid":21794,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":2,"msg":"迁移 2 完成"}
+{"level":30,"time":1798788240859,"pid":21794,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":3,"name":"metric-readings","msg":"执行迁移 3: metric-readings"}
+{"level":30,"time":1798788240859,"pid":21751,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":2,"name":"graph-nodes-props","msg":"执行迁移 2: graph-nodes-props"}
+{"level":30,"time":1798788240859,"pid":21751,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":2,"msg":"迁移 2 完成"}
+{"level":30,"time":1798788240859,"pid":21751,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":3,"name":"metric-readings","msg":"执行迁移 3: metric-readings"}
+{"level":30,"time":1798788240859,"pid":21751,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":3,"msg":"迁移 3 完成"}
+{"level":30,"time":1798788240859,"pid":21794,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":3,"msg":"迁移 3 完成"}
+{"level":30,"time":1798788240859,"pid":21794,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":4,"name":"orgs","msg":"执行迁移 4: orgs"}
+{"level":30,"time":1798788240859,"pid":21751,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":4,"name":"orgs","msg":"执行迁移 4: orgs"}
+{"level":30,"time":1798788240860,"pid":21751,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":4,"msg":"迁移 4 完成"}
+{"level":30,"time":1798788240860,"pid":21794,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":4,"msg":"迁移 4 完成"}
+{"level":30,"time":1798788240860,"pid":21794,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":5,"name":"graph-triples-rebuild","msg":"执行迁移 5: graph-triples-rebuild"}
+{"level":30,"time":1798788240860,"pid":21751,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":5,"name":"graph-triples-rebuild","msg":"执行迁移 5: graph-triples-rebuild"}
+{"level":30,"time":1798788240860,"pid":21794,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":5,"msg":"迁移 5 完成"}
+{"level":30,"time":1798788240860,"pid":21794,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":6,"name":"enterprise-scan","msg":"执行迁移 6: enterprise-scan"}
+{"level":30,"time":1798788240860,"pid":21751,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":5,"msg":"迁移 5 完成"}
+{"level":30,"time":1798788240860,"pid":21751,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":6,"name":"enterprise-scan","msg":"执行迁移 6: enterprise-scan"}
+{"level":30,"time":1798788240861,"pid":21751,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":6,"msg":"迁移 6 完成"}
+{"level":30,"time":1798788240861,"pid":21751,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":7,"name":"metric-observations","msg":"执行迁移 7: metric-observations"}
+{"level":30,"time":1798788240861,"pid":21794,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":6,"msg":"迁移 6 完成"}
+{"level":30,"time":1798788240861,"pid":21794,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":7,"name":"metric-observations","msg":"执行迁移 7: metric-observations"}
+{"level":30,"time":1798788240861,"pid":21751,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":7,"msg":"迁移 7 完成"}
+{"level":30,"time":1798788240861,"pid":21751,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":8,"name":"threshold-values","msg":"执行迁移 8: threshold-values"}
+{"level":30,"time":1798788240861,"pid":21794,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":7,"msg":"迁移 7 完成"}
+{"level":30,"time":1798788240861,"pid":21794,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":8,"name":"threshold-values","msg":"执行迁移 8: threshold-values"}
+{"level":30,"time":1798788240861,"pid":21751,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":8,"msg":"迁移 8 完成"}
+{"level":30,"time":1798788240861,"pid":21751,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":9,"name":"manager-acceptance","msg":"执行迁移 9: manager-acceptance"}
+{"level":30,"time":1798788240861,"pid":21794,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":8,"msg":"迁移 8 完成"}
+{"level":30,"time":1798788240861,"pid":21794,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":9,"name":"manager-acceptance","msg":"执行迁移 9: manager-acceptance"}
+{"level":30,"time":1798788240861,"pid":21751,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":9,"msg":"迁移 9 完成"}
+{"level":30,"time":1798788240861,"pid":21751,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":10,"name":"jwt-revocations","msg":"执行迁移 10: jwt-revocations"}
+{"level":30,"time":1798788240861,"pid":21794,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":9,"msg":"迁移 9 完成"}
+{"level":30,"time":1798788240861,"pid":21794,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":10,"name":"jwt-revocations","msg":"执行迁移 10: jwt-revocations"}
+{"level":30,"time":1798788240861,"pid":21751,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":10,"msg":"迁移 10 完成"}
+{"level":30,"time":1798788240861,"pid":21751,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"init/engine-context","path":":memory:","msg":"SQLite 数据库已打开"}
+{"level":30,"time":1798788240861,"pid":21794,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/schema-migration","version":10,"msg":"迁移 10 完成"}
+{"level":30,"time":1798788240861,"pid":21794,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"init/engine-context","path":":memory:","msg":"SQLite 数据库已打开"}
+{"level":30,"time":1798788240862,"pid":21794,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"init/engine-context","msg":"EngineContext 注入完成 (SQLite 持久化存储模式)"}
+{"level":30,"time":1798788240862,"pid":21751,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"init/engine-context","msg":"EngineContext 注入完成 (SQLite 持久化存储模式)"}
+{"level":40,"time":1798788240862,"pid":21794,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"adapters/sqlite-graph-store","pragmaResult":"memory","msg":"WAL 不可用 — 降级到 DELETE 模式"}
+{"level":40,"time":1798788240862,"pid":21751,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"adapters/sqlite-graph-store","pragmaResult":"memory","msg":"WAL 不可用 — 降级到 DELETE 模式"}
+ ✓ tests/runtime/dsh/security-cases.test.ts (6 tests) 6ms
+{"level":40,"time":1798788240869,"pid":21794,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"adapters/sqlite-graph-store","pragmaResult":"memory","msg":"WAL 不可用 — 降级到 DELETE 模式"}
+{"level":40,"time":1798788240907,"pid":21794,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"adapters/sqlite-graph-store","pragmaResult":"memory","msg":"WAL 不可用 — 降级到 DELETE 模式"}
+ ✓ tests/runtime/dsh/readonly-tool-real.test.ts (3 tests) 57ms
+{"level":40,"time":1798788240926,"pid":21751,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"adapters/sqlite-graph-store","pragmaResult":"memory","msg":"WAL 不可用 — 降级到 DELETE 模式"}
+{"level":40,"time":1798788240929,"pid":21751,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"adapters/sqlite-graph-store","pragmaResult":"memory","msg":"WAL 不可用 — 降级到 DELETE 模式"}
+{"level":40,"time":1798788240989,"pid":21751,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"adapters/sqlite-graph-store","pragmaResult":"memory","msg":"WAL 不可用 — 降级到 DELETE 模式"}
+ ✓ tests/runtime/dsh/readonly-tool.test.ts (7 tests) 137ms
+ ✓ tests/runtime/dsh/sidecar-lifecycle.test.ts (11 tests) 5608ms
+   ✓ T1 Sidecar 生命周期（真实 CLI + fake ACP） (3)
+     ✓ start → ready（ACP initialize）→ status → logs → stop → 进程消失 → status exit1 1237ms
+     ✓ ACP 不应答 initialize ⇒ SIDECAR_START_TIMEOUT（不空成功） 2287ms
+   ✓ T1 固定版本门（生产锁 rc.5；rc.2 仅显式回退） (6)
+     ✓ 显式 expected-version rc.2 + 注入 ACP ⇒ 启动成功（回退只在显式路径） 689ms
+     ✓ status 读不到安装目录 ⇒ installedVersion=null（不猜版本、不冒充已核） 722ms
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/runtime/dsh/domain-context-scan.test.ts [ tests/runtime/dsh/domain-context-scan.test.ts ]
+EnterpriseScanError: 授权根本身是链接或发生规范化变化
+ ❯ Worker.<anonymous> src/connectors/enterprise-scan/preflight.ts:38:16
+     36|         const rawCode = message.error.code;
+     37|         const code = allowedCodes.find(candidate => candidate === rawC…
+     38|         reject(new EnterpriseScanError(code, 'preflight', message.erro…
+       |                ^
+     39|         return;
+     40|       }
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 23 passed | 3 skipped (27)
+      Tests  176 passed | 40 skipped (216)
+   Start at  15:23:58
+   Duration  5.87s (tests 62%, transform 23%, import 14%, worker 1%)
+
+    Isolate  27 workers spawned · ~112ms startup each (spawn + environment, per file)
+             at least ~321ms faster with isolate: false — reuses workers across files instead of one per file

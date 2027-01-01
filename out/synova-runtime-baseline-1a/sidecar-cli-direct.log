@@ -1,0 +1,1 @@
+{"ok":false,"code":"SIDECAR_NOT_RUNNING","phase":"control","retryable":false,"message":"Sidecar 未运行（无状态文件: <temp-dir>/run/synova-sidecar.json）"}

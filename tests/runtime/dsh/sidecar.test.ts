@@ -10,7 +10,8 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { defaultDshHome, defaultInstanceDir } from '../../../src/runtime/dsh/sidecar';
+import { pathToFileURL } from 'node:url';
+import { defaultDshHome, defaultInstanceDir, isDirectSidecarCli } from '../../../src/runtime/dsh/sidecar';
 
 const repoRoot = process.cwd();
 const sidecarEntry = join(repoRoot, 'src', 'runtime', 'dsh', 'sidecar.ts');
@@ -93,5 +94,28 @@ describe('sidecar: CLI 稳定错误', () => {
     const missingValue = await runCli(['--action', 'status', '--dsh-home']);
     expect(missingValue.code).toBe(1);
     expect(missingValue.json.code).toBe('VALIDATION_ERROR');
+  });
+});
+
+describe('sidecar: CLI 直接执行判定（bundle 回归）', () => {
+  const sourceEntry = join(repoRoot, 'src', 'runtime', 'dsh', 'sidecar.ts');
+
+  it('真实直接运行 sidecar.ts / sidecar.js 仍判定为 CLI', () => {
+    expect(isDirectSidecarCli(sourceEntry, pathToFileURL(sourceEntry).href)).toBe(true);
+    const compiled = join(repoRoot, 'dist', 'runtime', 'dsh', 'sidecar.js');
+    expect(isDirectSidecarCli(compiled, pathToFileURL(compiled).href)).toBe(true);
+  });
+
+  it('单文件 bundle 入口指向自身（backend.mjs）时不得判定为 sidecar CLI', () => {
+    const bundled = join(repoRoot, 'dist', 'backend.mjs');
+    const bundledUrl = pathToFileURL(bundled).href;
+    // 打包后 process.argv[1] === fileURLToPath(import.meta.url) —— 旧逻辑在此恒真。
+    expect(isDirectSidecarCli(bundled, bundledUrl)).toBe(false);
+    expect(isDirectSidecarCli('backend.mjs', bundledUrl)).toBe(false);
+  });
+
+  it('缺失入口或非法 module URL 判定为 false（不抛异常）', () => {
+    expect(isDirectSidecarCli(undefined, pathToFileURL(sourceEntry).href)).toBe(false);
+    expect(isDirectSidecarCli(sourceEntry, 'not a valid url')).toBe(false);
   });
 });

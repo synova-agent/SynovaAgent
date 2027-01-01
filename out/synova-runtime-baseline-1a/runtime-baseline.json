@@ -1,0 +1,485 @@
+{
+  "schema": "synova.runtime-baseline/1",
+  "startedAt": "2027-01-01T07:25:40.890Z",
+  "finishedAt": "2027-01-01T07:25:49.875Z",
+  "repository": {
+    "name": "synova-agent/SynovaAgent",
+    "commit": "3e0723128eb915bb909ca5e79acd44862f88be91",
+    "branch": "companyos/a1678c0c645e1f040c36de0d73433291",
+    "worktreeDirty": true
+  },
+  "build": {
+    "mode": "clean-build",
+    "artifact": "dist/backend.mjs",
+    "artifactExists": true
+  },
+  "environment": {
+    "node": "v22.23.2",
+    "platform": "darwin",
+    "arch": "arm64",
+    "loopbackOnly": true,
+    "host": "127.0.0.1",
+    "devMode": false,
+    "devAdminOptIn": false,
+    "llmKeysConfigured": false,
+    "outboundLlmCalls": false,
+    "outboundNetworkBlocked": true,
+    "npmOfflineForMcpNpx": true,
+    "realCustomerData": false,
+    "tempDirMode": "0700",
+    "secretsGeneratedInMemoryOnly": true,
+    "secretsNeverPrintedOrPersisted": true,
+    "sqliteBackupMethod": "better-sqlite3.backup (SQLite online backup API), not cp of live DB"
+  },
+  "directSidecarCli": {
+    "command": "node --import tsx src/runtime/dsh/sidecar.ts --action status --dsh-home <temp-dir>",
+    "exitCode": 1,
+    "code": "SIDECAR_NOT_RUNNING",
+    "retryable": false,
+    "behavesAsBefore": true
+  },
+  "entries": {
+    "source": {
+      "entry": "source",
+      "command": "node --import tsx src/index.ts",
+      "builtFromCleanBundle": true,
+      "checks": {
+        "initial": {
+          "health": {
+            "status": 200,
+            "name": "Synova-Agent",
+            "version": "0.1.0",
+            "ok": "ok"
+          },
+          "apiStatus": {
+            "status": 200,
+            "ok": true,
+            "devMode": false,
+            "llmConfigured": false,
+            "hasApiKey": false,
+            "gatewayHostConfigured": false
+          },
+          "healthz": {
+            "status": 200,
+            "overall": "degraded",
+            "checks": {
+              "database": {
+                "status": "ok",
+                "detail": "SQLite 数据库正常 (828KB)"
+              },
+              "llm_connectivity": {
+                "status": "degraded",
+                "detail": "未配置 LLM API key (诊断功能受限)"
+              },
+              "last_sentinel_run": {
+                "status": "degraded",
+                "detail": "哨兵日志目录不存在(可能尚未执行)"
+              },
+              "disk_free_gb": {
+                "status": "ok",
+                "detail": "剩余 42.6GB"
+              },
+              "data_freshness": {
+                "status": "degraded",
+                "detail": "数据目录为空"
+              },
+              "watchdog_alive": {
+                "status": "degraded",
+                "detail": "看门狗未运行(无日志文件)"
+              }
+            },
+            "degradedChecks": [
+              "data_freshness",
+              "last_sentinel_run",
+              "llm_connectivity",
+              "watchdog_alive"
+            ],
+            "downChecks": []
+          },
+          "authFailClosed": {
+            "noBearerStatus": 401,
+            "wrongBearerStatus": 401
+          },
+          "syntheticAdmin": {
+            "registerStatus": 200,
+            "registerOk": true,
+            "orgId": "org-1-myco4w9r",
+            "emailDomain": "example.invalid",
+            "loginStatus": 200,
+            "tokenIssued": true,
+            "loginOrgIdMatches": true,
+            "membersStatus": 200,
+            "membersCount": 1,
+            "containsSyntheticAdmin": true,
+            "enterpriseStatusBeforeRestart": 200,
+            "enterpriseStatusOrgIdMatches": true
+          },
+          "stop": {
+            "exitCode": 0,
+            "signal": null,
+            "gracefulTerm": true
+          },
+          "logAnalysis": {
+            "rawLogLines": 555,
+            "parsedJsonLines": 553,
+            "sentinelDynamicImportFailures": {
+              "rawLogEntries": 0,
+              "uniqueModuleCount": 0,
+              "moduleIds": []
+            },
+            "sentinelLoaderSummaries": [
+              {
+                "registered": 46,
+                "skipped": 0,
+                "errors": 0
+              },
+              {
+                "registered": 46,
+                "skipped": 46,
+                "errors": 0
+              }
+            ],
+            "degradedBootstrapModules": [],
+            "adapterDirectoryUnreadableLogEntries": 0,
+            "sidecarCliErrorLogEntries": 0
+          }
+        },
+        "restart": {
+          "healthStatus": 200,
+          "sameDataDir": true,
+          "loginStatus": 200,
+          "orgIdPreserved": true,
+          "membersStatus": 200,
+          "membersCount": 1,
+          "membersRetained": true,
+          "enterpriseStatusAfterRestart": 404,
+          "knownInMemoryMapGapObserved": true,
+          "stop": {
+            "exitCode": 0,
+            "signal": null,
+            "gracefulTerm": true
+          }
+        },
+        "backup": {
+          "method": "better-sqlite3.backup (SQLite online backup API)",
+          "integrityCheck": "ok",
+          "backupSizeBytes": 1003520,
+          "directLiveFileCopy": false
+        },
+        "restore": {
+          "healthStatus": 200,
+          "restoredToNewTempDir": true,
+          "loginStatus": 200,
+          "orgIdPreserved": true,
+          "membersStatus": 200,
+          "membersCount": 1,
+          "membersRetained": true,
+          "stop": {
+            "exitCode": 0,
+            "signal": null,
+            "gracefulTerm": true
+          }
+        },
+        "tempDirs": {
+          "dataDir": {
+            "label": "dataDir",
+            "pathHash": "d63a671d63b80e4e",
+            "mode": "0700"
+          },
+          "restoreDir": {
+            "label": "restoreDir",
+            "pathHash": "a4b5c43809172899",
+            "mode": "0700"
+          },
+          "backupDir": {
+            "label": "backupDir",
+            "pathHash": "cbe17e8e04d06727",
+            "mode": "0700"
+          },
+          "homeDir": {
+            "label": "homeDir",
+            "pathHash": "b5b4096f5b0a19c7",
+            "mode": "0700"
+          }
+        },
+        "cleanup": {
+          "tempDirsRemoved": {
+            "dataDir": true,
+            "restoreDir": true,
+            "backupDir": true,
+            "homeDir": true
+          },
+          "allRemoved": true
+        }
+      },
+      "logs": [
+        "source-initial.log",
+        "source-restart.log",
+        "source-restore.log"
+      ],
+      "failure": null,
+      "status": "pass"
+    },
+    "production": {
+      "entry": "production",
+      "command": "node dist/backend.mjs",
+      "builtFromCleanBundle": true,
+      "checks": {
+        "initial": {
+          "health": {
+            "status": 200,
+            "name": "Synova-Agent",
+            "version": "0.1.0",
+            "ok": "ok"
+          },
+          "apiStatus": {
+            "status": 200,
+            "ok": true,
+            "devMode": false,
+            "llmConfigured": false,
+            "hasApiKey": false,
+            "gatewayHostConfigured": false
+          },
+          "healthz": {
+            "status": 200,
+            "overall": "degraded",
+            "checks": {
+              "database": {
+                "status": "ok",
+                "detail": "SQLite 数据库正常 (828KB)"
+              },
+              "llm_connectivity": {
+                "status": "degraded",
+                "detail": "未配置 LLM API key (诊断功能受限)"
+              },
+              "last_sentinel_run": {
+                "status": "degraded",
+                "detail": "哨兵日志目录不存在(可能尚未执行)"
+              },
+              "disk_free_gb": {
+                "status": "ok",
+                "detail": "剩余 42.6GB"
+              },
+              "data_freshness": {
+                "status": "degraded",
+                "detail": "数据目录为空"
+              },
+              "watchdog_alive": {
+                "status": "degraded",
+                "detail": "看门狗未运行(无日志文件)"
+              }
+            },
+            "degradedChecks": [
+              "data_freshness",
+              "last_sentinel_run",
+              "llm_connectivity",
+              "watchdog_alive"
+            ],
+            "downChecks": []
+          },
+          "authFailClosed": {
+            "noBearerStatus": 401,
+            "wrongBearerStatus": 401
+          },
+          "syntheticAdmin": {
+            "registerStatus": 200,
+            "registerOk": true,
+            "orgId": "org-1-myco4zud",
+            "emailDomain": "example.invalid",
+            "loginStatus": 200,
+            "tokenIssued": true,
+            "loginOrgIdMatches": true,
+            "membersStatus": 200,
+            "membersCount": 1,
+            "containsSyntheticAdmin": true,
+            "enterpriseStatusBeforeRestart": 200,
+            "enterpriseStatusOrgIdMatches": true
+          },
+          "stop": {
+            "exitCode": 0,
+            "signal": null,
+            "gracefulTerm": true
+          },
+          "logAnalysis": {
+            "rawLogLines": 452,
+            "parsedJsonLines": 450,
+            "sentinelDynamicImportFailures": {
+              "rawLogEntries": 82,
+              "uniqueModuleCount": 41,
+              "moduleIds": [
+                "agent-deployment-maturity",
+                "agent-opportunity-window",
+                "ai-ecosystem-fit",
+                "ai-investment-return",
+                "api-coverage",
+                "business-model-coherence",
+                "capital-health",
+                "cash-runway",
+                "channel-capacity",
+                "customer-demand-shift",
+                "data-health",
+                "environment-rent-dependency",
+                "explore-exploit-balance",
+                "financing-constraint",
+                "growth-quality",
+                "human-agent-boundary",
+                "incentive-alignment",
+                "info-distortion",
+                "internal-transaction-cost",
+                "key-person-risk",
+                "knowledge-accessibility",
+                "make-or-buy",
+                "margin-health",
+                "moat-dependency",
+                "network-power",
+                "niche-breadth",
+                "niche-squeeze",
+                "opportunity-window",
+                "org-repairability",
+                "power-rigidity",
+                "process-ai-readiness",
+                "resource-misallocation",
+                "revenue-health",
+                "routine-diffusion",
+                "routine-mutation",
+                "software-health",
+                "strategy-capability-fit",
+                "talent-density",
+                "time-penetration",
+                "unit-economics",
+                "value-capture"
+              ]
+            },
+            "sentinelLoaderSummaries": [
+              {
+                "registered": 5,
+                "skipped": 0,
+                "errors": 41
+              },
+              {
+                "registered": 5,
+                "skipped": 5,
+                "errors": 41
+              }
+            ],
+            "degradedBootstrapModules": [
+              {
+                "count": 41,
+                "modules": [
+                  "2:sentinel-register"
+                ]
+              }
+            ],
+            "adapterDirectoryUnreadableLogEntries": 1,
+            "sidecarCliErrorLogEntries": 0
+          }
+        },
+        "restart": {
+          "healthStatus": 200,
+          "sameDataDir": true,
+          "loginStatus": 200,
+          "orgIdPreserved": true,
+          "membersStatus": 200,
+          "membersCount": 1,
+          "membersRetained": true,
+          "enterpriseStatusAfterRestart": 404,
+          "knownInMemoryMapGapObserved": true,
+          "stop": {
+            "exitCode": 0,
+            "signal": null,
+            "gracefulTerm": true
+          }
+        },
+        "backup": {
+          "method": "better-sqlite3.backup (SQLite online backup API)",
+          "integrityCheck": "ok",
+          "backupSizeBytes": 995328,
+          "directLiveFileCopy": false
+        },
+        "restore": {
+          "healthStatus": 200,
+          "restoredToNewTempDir": true,
+          "loginStatus": 200,
+          "orgIdPreserved": true,
+          "membersStatus": 200,
+          "membersCount": 1,
+          "membersRetained": true,
+          "stop": {
+            "exitCode": 0,
+            "signal": null,
+            "gracefulTerm": true
+          }
+        },
+        "tempDirs": {
+          "dataDir": {
+            "label": "dataDir",
+            "pathHash": "b739ad3ebabda1c4",
+            "mode": "0700"
+          },
+          "restoreDir": {
+            "label": "restoreDir",
+            "pathHash": "f7abbfde1b1f1d9b",
+            "mode": "0700"
+          },
+          "backupDir": {
+            "label": "backupDir",
+            "pathHash": "1656aa506573373d",
+            "mode": "0700"
+          },
+          "homeDir": {
+            "label": "homeDir",
+            "pathHash": "1e5bddd1019cd37c",
+            "mode": "0700"
+          }
+        },
+        "cleanup": {
+          "tempDirsRemoved": {
+            "dataDir": true,
+            "restoreDir": true,
+            "backupDir": true,
+            "homeDir": true
+          },
+          "allRemoved": true
+        }
+      },
+      "logs": [
+        "production-initial.log",
+        "production-restart.log",
+        "production-restore.log"
+      ],
+      "failure": null,
+      "status": "pass"
+    }
+  },
+  "assertions": {
+    "A1_productionEntryStarts": true,
+    "A2_nonDevStatusAndHonestDegradedHealthz": true,
+    "A3_authFailClosedAndSyntheticOrgReadback": true,
+    "A4_restartBackupRestore": true,
+    "A5_degradationDisclosure": true
+  },
+  "failedAssertions": [],
+  "knownGaps": [
+    "enterprise/invitations/ima/ga-access remain in-memory Maps: authorized GET /api/enterprise/status after restart returned HTTP 404 (UserStore members/orgId persist in SQLite). Not fixed in this slice.",
+    "Production bundle dynamic sentinel loading: 41 unique sentinel modules failed dynamic import (82 raw log entries; loader summary errors=41); sentinel adapters/ directory unreadable entries=1; degradedModules=41. Source entry unique failures=0. Disclosed, not rewritten.",
+    "DSH sidecar is not installed or verified on this machine (no fixed-version install / no ~/.synova/dsh-sidecar lifecycle verification); real DSH session and LLM calls are unverified.",
+    "Public unauthenticated /api/auth/register and /api/enterprise/register remain existing risks; they are not a production customer registration path and require a controlled invitation/identity slice.",
+    "SF-01–SF-08 are not all closed; real LLM/provider, real customer data, production IAM/SSO/DPA, multi-user invitation registration, task/workflow, deployment and G2–G4 are unverified or out of scope."
+  ],
+  "boundaries": [
+    "Isolated synthetic baseline only: proves production/source entry startup, non-dev auth fail-closed, synthetic user/org readback across restart, and SQLite backup/restore.",
+    "Does not prove complete customer readiness, production deployment, DSH/LLM real conversation, multi-user invitation registration, task/workflow, IAM/SSO/DPA, or G2–G4.",
+    "No COS/A+ contract, repository, allowlist, deployment config, real DB or real credential was modified."
+  ],
+  "userVisibleSummary": "Synova isolated backend starts via both production bundle and source entry; non-dev auth fails closed; synthetic admin login/members/orgId survives restart and backup/restore; remaining production gaps are disclosed explicitly.",
+  "logs": [
+    "build-output.log",
+    "sidecar-cli-direct.log",
+    "source-initial.log",
+    "source-restart.log",
+    "source-restore.log",
+    "production-initial.log",
+    "production-restart.log",
+    "production-restore.log"
+  ]
+}
