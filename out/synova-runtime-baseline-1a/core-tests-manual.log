@@ -1,0 +1,224 @@
+CORE-TRUSTED-INPUT SKIP reason=manual-no-base
+CORE-ENV event=manual HEAD=3e0723128eb915bb909ca5e79acd44862f88be91 BASE=<none>
+v22.23.2
+10.9.8
+CORE-CONTRACT-OBJECTS count=11
+CORE-USER-VISIBLE-OBJECTS count=8
+CORE-TESTS RUN contract command=node_modules/.bin/vitest run tests/contract/ --reporter=default --reporter=json
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vitest.config.ts:4:35). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v5.0.2 /Users/wane/synova-wt-companyos/a1678c0c645e1f040c36de0d73433291
+
+{"level":40,"time":1798788270619,"pid":22215,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/storage-backend","degraded":true,"component":"store/storage-backend","code":"STORAGE_CAPABILITY_UNSUPPORTED","capability":"transactions","phase":"resolve","retryable":false,"msg":"存储能力缺失已降级（SYNO_STORAGE_CAP_STRICT=0）：STORAGE_CAPABILITY_UNSUPPORTED capability=transactions"}
+{"level":40,"time":1798788270620,"pid":22215,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/storage-backend","degraded":true,"component":"store/storage-backend","code":"STORAGE_CAPABILITY_UNDECLARED","capability":"kv","phase":"resolve","retryable":false,"msg":"存储能力缺失已降级（SYNO_STORAGE_CAP_STRICT=0）：STORAGE_CAPABILITY_UNDECLARED capability=kv"}
+stdout | tests/contract/storage-backend.conformance.test.ts > StorageBackend conformance（裁 331 契约 · 同一套用例 × 双实现） > 实现: MemoryStorageBackend > 能力面（#964 Q-15）：已声明四能力可解析；transactions fail-loud；未声明 ⇒ UNDECLARED；开关=0 ⇒ 降级不抛
+CAPABILITY: MemoryStorageBackend declared=4 unsupported=transactions
+
+{"level":40,"time":1798788270630,"pid":22215,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/storage-backend","degraded":true,"component":"store/storage-backend","code":"STORAGE_CAPABILITY_UNSUPPORTED","capability":"transactions","phase":"resolve","retryable":false,"msg":"存储能力缺失已降级（SYNO_STORAGE_CAP_STRICT=0）：STORAGE_CAPABILITY_UNSUPPORTED capability=transactions"}
+{"level":40,"time":1798788270630,"pid":22215,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"store/storage-backend","degraded":true,"component":"store/storage-backend","code":"STORAGE_CAPABILITY_UNDECLARED","capability":"kv","phase":"resolve","retryable":false,"msg":"存储能力缺失已降级（SYNO_STORAGE_CAP_STRICT=0）：STORAGE_CAPABILITY_UNDECLARED capability=kv"}
+stdout | tests/contract/storage-backend.conformance.test.ts > StorageBackend conformance（裁 331 契约 · 同一套用例 × 双实现） > 实现: SqliteStorageBackend > 能力面（#964 Q-15）：已声明四能力可解析；transactions fail-loud；未声明 ⇒ UNDECLARED；开关=0 ⇒ 降级不抛
+CAPABILITY: SqliteStorageBackend declared=4 unsupported=transactions
+
+ ❯ tests/contract/storage-backend.conformance.test.ts (5 tests | 3 failed) 32ms
+   ❯ StorageBackend conformance（裁 331 契约 · 同一套用例 × 双实现） (5)
+     ❯ 实现: MemoryStorageBackend (2)
+       × 九条契约用例：全绿，或失败项均为已登记 KNOWN_VIOLATION 12ms
+       ✓ 能力面（#964 Q-15）：已声明四能力可解析；transactions fail-loud；未声明 ⇒ UNDECLARED；开关=0 ⇒ 降级不抛 2ms
+     ❯ 实现: SqliteStorageBackend (2)
+       × 九条契约用例：全绿，或失败项均为已登记 KNOWN_VIOLATION 1ms
+       ✓ 能力面（#964 Q-15）：已声明四能力可解析；transactions fail-loud；未声明 ⇒ UNDECLARED；开关=0 ⇒ 降级不抛 9ms
+     × Memory 与 Sqlite 各跑同一套（用例数相同且 ≡ 登记表） 3ms
+stdout | tests/contract/conformance/meta.test.ts > conformance meta（Q-9 · 裁 331） > 枚举集合 ≡ 登记表（未纳管 ⇒ 红「未纳管: X」；枚举 0 ⇒ 红）
+ENUMERATION: 2 条 — MemoryStorageBackend@src/store/storage-backend.ts:190, SqliteStorageBackend@src/store/storage-backend.ts:242
+
+stdout | tests/contract/conformance/meta.test.ts > conformance meta（Q-9 · 裁 331） > 判别力自证（E3）：broken-backend 夹具 ⇒ 至少 1 条契约用例红，且精确弄红 delete/namespace
+DISCRIMINATION: broken-backend ⇒ red 2/9: delete, namespace
+
+stderr | tests/contract/conformance/meta.test.ts > conformance meta（Q-9 · 裁 331） > 清单结构：known-divergences（schema_version/meta/恰 2 条/owner·expiry·ruling·evidence/路径存在）
+CORE_ZERO_ASSERTIONS 清单结构：known-divergences（schema_version/meta/恰 2 条/owner·expiry·ruling·evidence/路径存在）
+
+stderr | tests/contract/conformance/meta.test.ts > conformance meta（Q-9 · 裁 331） > 清单结构：known-red（schema_version/meta/恰 2 条/reason·owner·expiry·ruling/测试路径存在）
+CORE_ZERO_ASSERTIONS 清单结构：known-red（schema_version/meta/恰 2 条/reason·owner·expiry·ruling/测试路径存在）
+
+ ❯ tests/contract/conformance/meta.test.ts (9 tests | 2 failed) 106ms
+   ❯ conformance meta（Q-9 · 裁 331） (9)
+     ✓ 登记表结构：interface/definedAt/implementations/suites/planned 可核（路径存在） 4ms
+     ✓ 枚举集合 ≡ 登记表（未纳管 ⇒ 红「未纳管: X」；枚举 0 ⇒ 红） 79ms
+     ✓ 枚举 0 即红（E6）：扫描根为空/不可读 ⇒ RegistryError(degraded:) 点名 1ms
+     ✓ 判别力自证（E3）：broken-backend 夹具 ⇒ 至少 1 条契约用例红，且精确弄红 delete/namespace 2ms
+     × 清单结构：known-divergences（schema_version/meta/恰 2 条/owner·expiry·ruling·evidence/路径存在） 9ms
+     × 清单结构：known-red（schema_version/meta/恰 2 条/reason·owner·expiry·ruling/测试路径存在） 2ms
+     ✓ 三态：清单缺失/解析失败/schema 非法 ⇒ 失败信息含 degraded: 前缀并点名（不静默 pass） 5ms
+     ✓ expiry 两态：不存在的日期 ⇒ SCHEMA_INVALID；已过期 ⇒ LEDGER_EXPIRED（"到期"不再形同虚设） 2ms
+     ✓ 三态：夹具创建失败 ⇒ 全用例 degraded 标红（不静默 pass） 1ms
+ ✓ tests/contract/time-injection.test.ts (10 tests) 208ms
+ ✓ tests/contract/l4-contract.test.ts (13 tests) 38ms
+{"level":30,"time":1798788270841,"pid":22222,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"contract/compute-registry","contractId":"COMPUTE-HHI-v1","file":"extensions/sentinels/shared/computes/l4-competition/compute-hhi.ts","sourceLine":31,"msg":"compute 契约调用成功"}
+ ✓ tests/contract/compute-registry.test.ts (7 tests) 28ms
+{"level":30,"time":1798788270863,"pid":22224,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"contract/store","filePath":"/Users/wane/synova-wt-companyos/a1678c0c645e1f040c36de0d73433291/.codex/contracts-test/CONTRACT-D215-20270101-862.json","count":1,"msg":"契约已保存"}
+{"level":30,"time":1798788270865,"pid":22223,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"contract/gate","total":0,"failures":0,"degraded":false,"computeContracts":{"checked":3,"passed":3,"failing":0},"msg":"契约门禁检查完成"}
+{"level":30,"time":1798788270867,"pid":22224,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"contract/store","filePath":"/Users/wane/synova-wt-companyos/a1678c0c645e1f040c36de0d73433291/.codex/contracts-test/CONTRACT-D215-20270101-867.json","count":1,"msg":"契约已保存"}
+{"level":30,"time":1798788270870,"pid":22224,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"contract/store","filePath":"/Users/wane/synova-wt-companyos/a1678c0c645e1f040c36de0d73433291/.codex/contracts-test/CONTRACT-D215-20270101-869.json","count":1,"msg":"契约已保存"}
+{"level":30,"time":1798788270870,"pid":22224,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"contract/store","contractId":"ct-1","file":"CONTRACT-D215-20270101-869.json","msg":"契约已归档"}
+{"level":30,"time":1798788270871,"pid":22224,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"contract/store","filePath":"/Users/wane/synova-wt-companyos/a1678c0c645e1f040c36de0d73433291/.codex/contracts-test/CONTRACT-D215-20270101-871.json","count":1,"msg":"契约已保存"}
+{"level":30,"time":1798788270872,"pid":22223,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"contract/store","filePath":"/Users/wane/synova-wt-companyos/a1678c0c645e1f040c36de0d73433291/.codex/contracts-gate-test/CONTRACT-D215-20270101-871.json","count":1,"msg":"契约已保存"}
+{"level":30,"time":1798788270872,"pid":22223,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"contract/gate","total":1,"failures":0,"degraded":false,"computeContracts":{"checked":3,"passed":3,"failing":0},"msg":"契约门禁检查完成"}
+ ✓ tests/contract/contract-store.test.ts (4 tests) 14ms
+ ✓ tests/contract/contract-gate.test.ts (4 tests) 13ms
+ ✓ tests/contract/assert-never.test.ts (12 tests) 291ms
+ ✓ tests/contract/swallow-ratchet.test.ts (3 tests) 4ms
+{"level":30,"time":1798788271128,"pid":22214,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"services/anonymizer","replacedCount":1,"originalLen":30,"msg":"知识脱敏完成"}
+{"level":30,"time":1798788271129,"pid":22214,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"services/federated-pipeline","chunkId":"chunk-1","replacedCount":1,"id":"fed-1-mjuohs00","msg":"知识标记为可共享 → pending_admin"}
+{"level":30,"time":1798788271129,"pid":22214,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"services/anonymizer","replacedCount":1,"originalLen":13,"msg":"知识脱敏完成"}
+{"level":30,"time":1798788271129,"pid":22214,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"services/federated-pipeline","chunkId":"chunk-2","replacedCount":1,"id":"fed-2-mjuoj2ao","msg":"知识标记为可共享 → pending_admin"}
+{"level":30,"time":1798788271130,"pid":22214,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"services/anonymizer","replacedCount":0,"originalLen":14,"msg":"知识脱敏完成"}
+{"level":30,"time":1798788271130,"pid":22214,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"services/federated-pipeline","chunkId":"chunk-default","replacedCount":0,"id":"fed-1-myco3cwq","msg":"知识标记为可共享 → pending_admin"}
+ ✓ tests/contract/clock-injection.test.ts (8 tests) 7ms
+{"level":30,"time":1798788271246,"pid":22216,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"providers/registry","provider":"deepseek","msg":"尝试调用"}
+{"level":30,"time":1798788271246,"pid":22216,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"providers/registry","provider":"deepseek","msg":"调用成功"}
+{"level":30,"time":1798788271247,"pid":22216,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"providers/registry","provider":"deepseek","msg":"尝试调用"}
+{"level":40,"time":1798788271247,"pid":22216,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"providers/registry","provider":"deepseek","err":"deepseek chat failed","msg":"Provider 失败，尝试下一个"}
+{"level":30,"time":1798788271247,"pid":22216,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"providers/registry","provider":"openai","msg":"尝试调用"}
+{"level":30,"time":1798788271247,"pid":22216,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"providers/registry","provider":"openai","msg":"调用成功"}
+{"level":30,"time":1798788271247,"pid":22216,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"providers/registry","provider":"deepseek","msg":"尝试调用"}
+{"level":40,"time":1798788271247,"pid":22216,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"providers/registry","provider":"deepseek","err":"deepseek chat failed","msg":"Provider 失败，尝试下一个"}
+{"level":30,"time":1798788271248,"pid":22216,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"providers/registry","provider":"openai","msg":"尝试调用"}
+{"level":40,"time":1798788271248,"pid":22216,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"providers/registry","provider":"openai","err":"openai chat failed","msg":"Provider 失败，尝试下一个"}
+{"level":30,"time":1798788271248,"pid":22216,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"providers/registry","provider":"deepseek","msg":"尝试调用"}
+{"level":40,"time":1798788271248,"pid":22216,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"providers/registry","provider":"deepseek","err":"deepseek chat failed","msg":"Provider 失败，尝试下一个"}
+{"level":30,"time":1798788271248,"pid":22216,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"providers/registry","provider":"openai","msg":"尝试调用"}
+{"level":40,"time":1798788271248,"pid":22216,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"providers/registry","provider":"openai","err":"openai chat failed","msg":"Provider 失败，尝试下一个"}
+{"level":30,"time":1798788271251,"pid":22216,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"agent/conversation-engine","msg":"无 OPENAI_API_KEY 备用凭据 — failover 未启用（保持单 provider）"}
+{"level":30,"time":1798788271252,"pid":22216,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"agent/conversation-engine","msg":"无 DeepSeek 备用凭据 — failover 未启用（保持单 provider）"}
+{"level":40,"time":1798788271253,"pid":22216,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"orchestrator/context-engine","file":"manifest.json","msg":"策略文件格式无效 — 跳过"}
+{"level":30,"time":1798788271253,"pid":22216,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"orchestrator/context-engine","strategyCount":1,"activeStrategy":"context-strategy/default","msg":"ContextEngine 初始化完成"}
+{"level":30,"time":1798788271254,"pid":22216,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"providers/registry","provider":"deepseek","msg":"尝试调用"}
+{"level":40,"time":1798788271254,"pid":22216,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"providers/registry","provider":"deepseek","err":"deepseek chat failed","msg":"Provider 失败，尝试下一个"}
+{"level":30,"time":1798788271254,"pid":22216,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"providers/registry","provider":"openai","msg":"尝试调用"}
+{"level":30,"time":1798788271254,"pid":22216,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"providers/registry","provider":"openai","msg":"调用成功"}
+{"level":40,"time":1798788271254,"pid":22216,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"orchestrator/context-engine","file":"manifest.json","msg":"策略文件格式无效 — 跳过"}
+{"level":30,"time":1798788271254,"pid":22216,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"orchestrator/context-engine","strategyCount":1,"activeStrategy":"context-strategy/default","msg":"ContextEngine 初始化完成"}
+{"level":40,"time":1798788271255,"pid":22216,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"llm/retry-middleware","provider":"deepseek","code":"UNKNOWN","attempt":0,"msg":"不可重试错误，返回 outcome"}
+{"level":40,"time":1798788271255,"pid":22216,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"agent/tool-loop","code":"UNKNOWN","kind":"error","attempts":1,"degraded":true,"round":0,"msg":"LLM 调用降级（韧性层分类）"}
+{"level":30,"time":1798788271255,"pid":22216,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"agent/conversation-engine","msg":"无 OPENAI_API_KEY 备用凭据 — failover 未启用（保持单 provider）"}
+{"level":40,"time":1798788271255,"pid":22216,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"orchestrator/context-engine","file":"manifest.json","msg":"策略文件格式无效 — 跳过"}
+{"level":30,"time":1798788271255,"pid":22216,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"orchestrator/context-engine","strategyCount":1,"activeStrategy":"context-strategy/default","msg":"ContextEngine 初始化完成"}
+{"level":40,"time":1798788271255,"pid":22216,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"llm/retry-middleware","provider":"deepseek","code":"UNKNOWN","attempt":0,"msg":"不可重试错误，返回 outcome"}
+{"level":40,"time":1798788271255,"pid":22216,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"agent/tool-loop","code":"UNKNOWN","kind":"error","attempts":1,"degraded":true,"round":0,"msg":"LLM 调用降级（韧性层分类）"}
+{"level":40,"time":1798788271255,"pid":22216,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"orchestrator/context-engine","file":"manifest.json","msg":"策略文件格式无效 — 跳过"}
+{"level":30,"time":1798788271255,"pid":22216,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"orchestrator/context-engine","strategyCount":1,"activeStrategy":"context-strategy/default","msg":"ContextEngine 初始化完成"}
+{"level":30,"time":1798788271255,"pid":22216,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"providers/registry","provider":"deepseek","msg":"尝试调用"}
+{"level":30,"time":1798788271255,"pid":22216,"hostname":"MacBook-Pro-2.local","name":"synova-agent","service":"providers/registry","provider":"deepseek","msg":"调用成功"}
+ ✓ tests/contract/llm-failover.test.ts (17 tests) 13ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/contract/storage-backend.conformance.test.ts > StorageBackend conformance（裁 331 契约 · 同一套用例 × 双实现） > 实现: MemoryStorageBackend > 九条契约用例：全绿，或失败项均为已登记 KNOWN_VIOLATION
+ FAIL  tests/contract/storage-backend.conformance.test.ts > StorageBackend conformance（裁 331 契约 · 同一套用例 × 双实现） > 实现: SqliteStorageBackend > 九条契约用例：全绿，或失败项均为已登记 KNOWN_VIOLATION
+RegistryError: degraded: known-divergences.yaml 的 divergences[0].expiry 已过期: 2026-12-31（今天 2027-01-01；只减不增：修复/转正后必须删行）
+ ❯ requireValidExpiry tests/contract/conformance/registry.ts:353:11
+    351|   const todayIso = new Date().toISOString().slice(0, 10);
+    352|   if (ts < Date.parse(`${todayIso}T00:00:00Z`)) {
+    353|     throw new RegistryError(
+       |           ^
+    354|       `degraded: ${ledgerName} 的 ${what}.expiry 已过期: ${expiry}（今天 ${to…
+    355|       'REGISTRY_LEDGER_EXPIRED',
+ ❯ tests/contract/conformance/registry.ts:437:15
+ ❯ loadKnownDivergences tests/contract/conformance/registry.ts:417:34
+ ❯ tests/contract/storage-backend.conformance.test.ts:105:24
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/7]⎯
+
+ FAIL  tests/contract/storage-backend.conformance.test.ts > StorageBackend conformance（裁 331 契约 · 同一套用例 × 双实现） > Memory 与 Sqlite 各跑同一套（用例数相同且 ≡ 登记表）
+AssertionError: 两个实现都必须跑过套件: expected [] to deeply equal [ 'MemoryStorageBackend', …(1) ]
+
+- Expected
++ Received
+
+- [
+-   "MemoryStorageBackend",
+-   "SqliteStorageBackend",
+- ]
++ []
+
+ ❯ tests/contract/storage-backend.conformance.test.ts:271:67
+    269|   it('Memory 与 Sqlite 各跑同一套（用例数相同且 ≡ 登记表）', () => {
+    270|     const expectedNames = CONFORMANCE_REGISTRY.implementations.map((en…
+    271|     expect(Object.keys(observedCaseCounts).sort(), '两个实现都必须跑过套件').toEq…
+       |                                                                   ^
+    272|     const counts = Object.values(observedCaseCounts);
+    273|     expect(new Set(counts).size, `两实现用例数必须相同（实际: ${JSON.stringify(obse…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/7]⎯
+
+ FAIL  tests/contract/conformance/meta.test.ts > conformance meta（Q-9 · 裁 331） > 清单结构：known-divergences（schema_version/meta/恰 2 条/owner·expiry·ruling·evidence/路径存在）
+RegistryError: degraded: known-divergences.yaml 的 divergences[0].expiry 已过期: 2026-12-31（今天 2027-01-01；只减不增：修复/转正后必须删行）
+ ❯ requireValidExpiry tests/contract/conformance/registry.ts:353:11
+    351|   const todayIso = new Date().toISOString().slice(0, 10);
+    352|   if (ts < Date.parse(`${todayIso}T00:00:00Z`)) {
+    353|     throw new RegistryError(
+       |           ^
+    354|       `degraded: ${ledgerName} 的 ${what}.expiry 已过期: ${expiry}（今天 ${to…
+    355|       'REGISTRY_LEDGER_EXPIRED',
+ ❯ tests/contract/conformance/registry.ts:437:15
+ ❯ loadKnownDivergences tests/contract/conformance/registry.ts:417:34
+ ❯ tests/contract/conformance/meta.test.ts:197:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/7]⎯
+
+ FAIL  tests/contract/conformance/meta.test.ts > conformance meta（Q-9 · 裁 331） > 清单结构：known-divergences（schema_version/meta/恰 2 条/owner·expiry·ruling·evidence/路径存在）
+Error: CORE_ZERO_ASSERTIONS 清单结构：known-divergences（schema_version/meta/恰 2 条/owner·expiry·ruling·evidence/路径存在）
+ ❯ ../../../../private/tmp/core-tests-runner-6YQewu/core-tests.iyyYc8/assertions.mjs:17:11
+     15|     const name = context?.task?.name || '<unknown>';
+     16|     console.error(`CORE_ZERO_ASSERTIONS ${name}`);
+     17|     throw new Error(`CORE_ZERO_ASSERTIONS ${name}`);
+       |           ^
+     18|   }
+     19| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/7]⎯
+
+ FAIL  tests/contract/conformance/meta.test.ts > conformance meta（Q-9 · 裁 331） > 清单结构：known-red（schema_version/meta/恰 2 条/reason·owner·expiry·ruling/测试路径存在）
+RegistryError: degraded: known-red.yaml 的 entries[0].expiry 已过期: 2026-12-31（今天 2027-01-01；只减不增：修复/转正后必须删行）
+ ❯ requireValidExpiry tests/contract/conformance/registry.ts:353:11
+    351|   const todayIso = new Date().toISOString().slice(0, 10);
+    352|   if (ts < Date.parse(`${todayIso}T00:00:00Z`)) {
+    353|     throw new RegistryError(
+       |           ^
+    354|       `degraded: ${ledgerName} 的 ${what}.expiry 已过期: ${expiry}（今天 ${to…
+    355|       'REGISTRY_LEDGER_EXPIRED',
+ ❯ tests/contract/conformance/registry.ts:467:15
+ ❯ loadKnownRed tests/contract/conformance/registry.ts:460:30
+ ❯ tests/contract/conformance/meta.test.ts:238:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/7]⎯
+
+ FAIL  tests/contract/conformance/meta.test.ts > conformance meta（Q-9 · 裁 331） > 清单结构：known-red（schema_version/meta/恰 2 条/reason·owner·expiry·ruling/测试路径存在）
+Error: CORE_ZERO_ASSERTIONS 清单结构：known-red（schema_version/meta/恰 2 条/reason·owner·expiry·ruling/测试路径存在）
+ ❯ ../../../../private/tmp/core-tests-runner-6YQewu/core-tests.iyyYc8/assertions.mjs:17:11
+     15|     const name = context?.task?.name || '<unknown>';
+     16|     console.error(`CORE_ZERO_ASSERTIONS ${name}`);
+     17|     throw new Error(`CORE_ZERO_ASSERTIONS ${name}`);
+       |           ^
+     18|   }
+     19| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/7]⎯
+
+
+ Test Files  2 failed | 9 passed (11)
+      Tests  5 failed | 87 passed (92)
+   Start at  15:24:30
+   Duration  990ms (transform 60%, tests 21%, import 15%, setup 2%, worker 1%)
+
+  Transform  transforming modules took 2.13s · 60% of tracked time, re-done on every run
+             persist transforms across runs with fsModuleCache: true
+             on CI this only helps when the cache directory is persisted between runs
+             learn more: https://vitest.dev/guide/improving-performance#caching-between-reruns
+
+JSON report written to /tmp/core-tests-runner-6YQewu/core-tests.iyyYc8/contract.json
+CORE-CONTRACT-COUNTS total=92 passed=87 skipped=0 failed=5 suites=43
+contract contains executed tests without runtime assertions
+CORE-TESTS RESULT rc=1 contract_passed=87 user_visible_passed=0 affected=skipped affected_passed=0 reason=contract-zero-assertions

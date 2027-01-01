@@ -20,7 +20,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { homedir } from 'node:os';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -894,15 +894,31 @@ async function main(argv: string[]): Promise<number> {
   }
 }
 
-const invokedDirectly = (() => {
-  const entry = process.argv[1];
+/** sidecar CLI 入口文件名（源码 tsx 与编译产物）；其它文件即使包含本模块也不是 CLI 入口。 */
+const SIDECAR_ENTRY_BASENAMES = new Set(['sidecar.ts', 'sidecar.js', 'sidecar.mjs', 'sidecar.cjs']);
+
+/**
+ * 判断当前进程是否直接运行 sidecar CLI。
+ *
+ * 单文件 bundle（如 dist/backend.mjs）会把主服务与本模块打进同一文件：此时
+ * process.argv[1] 与 import.meta.url 指向同一个 backend.mjs，旧判定
+ * `resolve(entry) === fileURLToPath(import.meta.url)` 恒真，主服务尚未监听就会被
+ * sidecar CLI 抢占退出。只有入口文件名与模块自身文件名都是 sidecar.* 时才视为
+ * 直接执行；真实运行 sidecar.ts / sidecar.js（含符号链接入口）保持原行为。
+ */
+export function isDirectSidecarCli(entry: string | undefined, moduleUrl: string): boolean {
   if (entry === undefined) return false;
   try {
-    return resolve(entry) === fileURLToPath(import.meta.url) || entry.endsWith('sidecar.ts') || entry.endsWith('sidecar.js');
+    const modulePath = fileURLToPath(moduleUrl);
+    if (!SIDECAR_ENTRY_BASENAMES.has(basename(modulePath))) return false;
+    const entryPath = resolve(entry);
+    return entryPath === modulePath || SIDECAR_ENTRY_BASENAMES.has(basename(entryPath));
   } catch {
     return false;
   }
-})();
+}
+
+const invokedDirectly = isDirectSidecarCli(process.argv[1], import.meta.url);
 
 if (invokedDirectly) {
   void main(process.argv.slice(2)).then(code => {

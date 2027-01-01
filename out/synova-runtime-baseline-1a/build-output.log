@@ -1,0 +1,5 @@
+
+> synova-agent@0.1.0 build
+> tsc && bash scripts/desktop/build-backend.sh
+
+[build-backend] dist/backend.mjs OK (6.9M)

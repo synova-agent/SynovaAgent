@@ -1,0 +1,20 @@
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vitest.config.ts:4:35). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v5.0.2 /Users/wane/synova-wt-companyos/a1678c0c645e1f040c36de0d73433291
+
+ ✓ tests/runtime/synova-runtime-baseline.test.ts (5 tests) 107ms
+ ✓ tests/runtime/dsh/sidecar.test.ts (7 tests) 364ms
+ ✓ tests/runtime/dsh/sidecar-lifecycle.test.ts (11 tests) 5218ms
+   ✓ T1 Sidecar 生命周期（真实 CLI + fake ACP） (3)
+     ✓ start → ready（ACP initialize）→ status → logs → stop → 进程消失 → status exit1 892ms
+     ✓ ACP 不应答 initialize ⇒ SIDECAR_START_TIMEOUT（不空成功） 2234ms
+   ✓ T1 固定版本门（生产锁 rc.5；rc.2 仅显式回退） (6)
+     ✓ 显式 expected-version rc.2 + 注入 ACP ⇒ 启动成功（回退只在显式路径） 697ms
+     ✓ status 读不到安装目录 ⇒ installedVersion=null（不猜版本、不冒充已核） 714ms
+
+ Test Files  3 passed (3)
+      Tests  23 passed (23)
+   Start at  15:25:59
+   Duration  5.40s (tests 95%, transform 4%, import 1%)
